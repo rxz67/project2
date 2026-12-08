@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Форвард Авто — автомобили от частных продавцов в Казахстане</title>
+  <meta name="description" content="Объявления о продаже автомобилей напрямую от владельцев. Поиск по марке, модели, городу и цене.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!--SVG рисунки автомобилей-->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-car" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 58V49c0-6 4-11 10-12l24-5 18-15c4-3 9-5 14-5h43c5 0 10 1 14 4l24 16 26 6c4 1 7 4 7 8v12"/>
+    <path d="M10 58h16M54 58h92M174 58h16M70 31l12-12h34l20 12zM104 19v12M180 42h6"/>
+    <circle cx="40" cy="58" r="14"/><circle cx="40" cy="58" r="5"/>
+    <circle cx="160" cy="58" r="14"/><circle cx="160" cy="58" r="5"/>
+  </symbol>
+  <symbol id="i-logo" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 58V49c0-6 4-11 10-12l24-5 18-15c4-3 9-5 14-5h43c5 0 10 1 14 4l24 16 26 6c4 1 7 4 7 8v12"/>
+    <circle cx="40" cy="62" r="10"/><circle cx="160" cy="62" r="10"/>
+  </symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M12 21s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M5 12l5 5L20 7"/>
+  </symbol>
+  <symbol id="i-sedan" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 62V52q0-6 8-7l32-3 22-14q4-2 10-2h40q6 0 10 3l18 13 30 2q8 1 8 8v10H168A14 14 0 0 0 140 62H60A14 14 0 0 0 32 62Z"/>
+    <path d="M80 40l8-10h30v10zM124 30h6l12 10h-18zM182 48h4"/>
+    <circle cx="46" cy="62" r="11"/><circle cx="154" cy="62" r="11"/><circle cx="46" cy="62" r="4"/><circle cx="154" cy="62" r="4"/>
+  </symbol>
+  <symbol id="i-crossover" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 62V47q0-6 8-7l32-4 20-17q4-3 10-3h64q7 0 11 4l17 17 12 2q6 1 6 8v15H170A16 16 0 0 0 138 62H62A16 16 0 0 0 30 62Z"/>
+    <path d="M76 33l9-12h28v12zM119 21h24l10 12h-34zM84 11h56M10 54h18M64 54h72M172 54h18"/>
+    <circle cx="46" cy="62" r="13"/><circle cx="154" cy="62" r="13"/><circle cx="46" cy="62" r="4"/><circle cx="154" cy="62" r="4"/>
+  </symbol>
+  <symbol id="i-suv" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 62V44q0-6 6-6l38-2 8-22q1-3 5-3h111q6 0 6 6v45H171A17 17 0 0 0 137 62H63A17 17 0 0 0 29 62Z"/>
+    <path d="M66 32l6-16h44v16zM122 16h26v16h-26zM154 16h24v16h-24zM184 33h4a7 7 0 0 1 0 14h-4M10 48h10"/>
+    <circle cx="46" cy="62" r="14"/><circle cx="154" cy="62" r="14"/><circle cx="46" cy="62" r="4"/><circle cx="154" cy="62" r="4"/>
+  </symbol>
+  <symbol id="i-hatch" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 62V52q0-6 8-7l34-4 20-15q4-2 10-2h62q6 0 9 4l15 20q4 3 4 8v6H168A14 14 0 0 0 140 62H60A14 14 0 0 0 32 62Z"/>
+    <path d="M82 39l8-10h28v10zM124 29h22l8 10h-30zM170 50h3"/>
+    <circle cx="46" cy="62" r="11"/><circle cx="154" cy="62" r="11"/><circle cx="46" cy="62" r="4"/><circle cx="154" cy="62" r="4"/>
+  </symbol>
+</svg>
+
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__icon"><svg width="24" height="12" aria-hidden="true"><use href="#i-logo"/></svg></span><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="catalog.html">Каталог</a><a href="cabinet.html">Избранное</a><a href="#rules">Правила</a></nav>
+      <div class="header__actions">
+        <a href="login.html" class="btn-o btn-sm">Войти</a>
+        <a href="new-ad.html" class="btn btn-sm">+ Подать объявление</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="wrap hero">
+      <div class="hero__text">
+        <span class="hero__badge">Только частные продавцы · Казахстан</span>
+        <h1>Найди свою машину <span class="accent">без перекупов</span></h1>
+        <p>Объявления напрямую от владельцев. Каждое проверяет модератор, звонок продавцу — в одно касание.</p>
+        <div class="hero__buttons">
+          <a href="catalog.html" class="btn">Смотреть каталог →</a>
+          <a href="new-ad.html" class="btn-o">Продать автомобиль</a>
+        </div>
+      </div>
+      <div class="hero__visual" aria-hidden="true">
+        <div class="hero__kz">KZ</div>
+        <div class="hero__road"></div>
+        <svg class="hero__car" viewBox="0 0 200 80" stroke-width="2.2"><use href="#i-car"/></svg>
+        <div class="hero__price"><span class="muted" style="font-size:13px">Toyota Camry, 2019</span><span class="h" style="font-size:18px;font-weight:700">12 400 000 ₸</span></div>
+        <div class="hero__check"><svg width="16" height="16"><use href="#i-check"/></svg>Проверено модератором</div>
+      </div>
+    </section>
+
+    <!--Поиск-->
+    <section class="wrap" style="padding-bottom:56px">
+      <form class="card search" action="catalog.html" method="get">
+        <label class="field">Марка
+          <select name="brand">
+            <option value="">Любая</option><option>Toyota</option><option>Hyundai</option><option>Kia</option><option>Lexus</option><option>Chevrolet</option>
+          </select>
+        </label>
+        <label class="field">Модель<select name="model"><option value="">Сначала выберите марку</option></select></label>
+        <label class="field">Город
+          <select name="city"><option value="">Весь Казахстан</option><option>Алматы</option><option>Астана</option><option>Шымкент</option><option>Караганда</option></select>
+        </label>
+        <label class="field field--sm">Цена от, ₸<input name="price_from" inputmode="numeric" placeholder="0"></label>
+        <label class="field field--sm">Цена до, ₸<input name="price_to" inputmode="numeric" placeholder="Без лимита"></label>
+        <button class="btn" type="submit">Найти</button>
+      </form>
+            <div class="brands">
+        <a href="catalog.html" class="brand">Toyota</a>
+        <a href="catalog.html" class="brand">Hyundai</a>
+        <a href="catalog.html" class="brand">Kia</a>
+        <a href="catalog.html" class="brand">Lexus</a>
+        <a href="catalog.html" class="brand">Chevrolet</a>
+        <a href="catalog.html" class="brand">Volkswagen</a>
+        <a href="catalog.html" class="brand">Mercedes-Benz</a>
+        <a href="catalog.html" class="brand">Nissan</a>
+      </div>
+    </section>
+
+    <!--Типы кузова-->
+    <section class="wrap section">
+      <h2>Тип кузова</h2>
+      <div class="tiles">
+        <a href="catalog.html" class="tile"><svg viewBox="0 0 200 80" aria-hidden="true"><use href="#i-sedan"/></svg><span class="tile__name">Седан<span>→</span></span></a>
+        <a href="catalog.html" class="tile"><svg viewBox="0 0 200 80" aria-hidden="true"><use href="#i-crossover"/></svg><span class="tile__name">Кроссовер<span>→</span></span></a>
+        <a href="catalog.html" class="tile"><svg viewBox="0 0 200 80" aria-hidden="true"><use href="#i-suv"/></svg><span class="tile__name">Внедорожник<span>→</span></span></a>
+        <a href="catalog.html" class="tile"><svg viewBox="0 0 200 80" aria-hidden="true"><use href="#i-hatch"/></svg><span class="tile__name">Хэтчбек<span>→</span></span></a>
+      </div>
+    </section>
+    <!--Свежие обьявления-->
+    <section class="wrap section">
+      <div class="section__head"><h2>Свежие обьявления</h2><a href="catalog.html" class="link-accent">Смотреть все →</a></div>
+      <div class="cars">
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <img src="img/camry.jpg" alt="Toyota Camry 2019" class="car__img" loading="lazy" width="900" height="600">
+            <span class="tag tag--accent car__when">Сегодня</span>
+            <span class="tag car__count">12 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Toyota Camry<span>2019</span></div>
+            <div class="car__price">12 400 000 ₸</div>
+            <div class="car__tags"><span class="tag">78 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Алматы</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <img src="img/tucson.jpg" alt="Hyundai Tucson 2021" class="car__img" loading="lazy" width="900" height="600">
+            <span class="tag tag--accent car__when">Сегодня</span>
+            <span class="tag car__count">9 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Hyundai Tucson<span>2021</span></div>
+            <div class="car__price">13 900 000 ₸</div>
+            <div class="car__tags"><span class="tag">41 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Астана</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <img src="img/rio.jpg" alt="Kia Rio 2018" class="car__img" loading="lazy" width="900" height="600">
+            <span class="tag tag--accent car__when">Сегодня</span>
+            <span class="tag car__count">7 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Kia Rio<span>2018</span></div>
+            <div class="car__price">6 300 000 ₸</div>
+            <div class="car__tags"><span class="tag">112 000 км</span><span class="tag">Механика</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Шымкент</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <img src="img/lexus.jpg" alt="Lexus RX 350 2016" class="car__img" loading="lazy" width="900" height="600">
+            <span class="tag tag--accent car__when">Вчера</span>
+            <span class="tag car__count">15 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Lexus RX 350<span>2016</span></div>
+            <div class="car__price">17 500 000 ₸</div>
+            <div class="car__tags"><span class="tag">134 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Алматы</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <img src="img/cobalt.jpg" alt="Chevrolet Cobalt 2022" class="car__img" loading="lazy" width="900" height="600">
+            <span class="tag tag--accent car__when">Вчера</span>
+            <span class="tag car__count">8 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Chevrolet Cobalt<span>2022</span></div>
+            <div class="car__price">6 900 000 ₸</div>
+            <div class="car__tags"><span class="tag">28 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Караганда</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>
+            <span class="tag tag--accent car__when">Вчера</span>
+            <span class="tag car__count">10 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Volkswagen Polo<span>2020</span></div>
+            <div class="car__price">7 400 000 ₸</div>
+            <div class="car__tags"><span class="tag">65 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Астана</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>
+            <span class="tag tag--accent car__when">2 дня назад</span>
+            <span class="tag car__count">14 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Toyota Prado<span>2015</span></div>
+            <div class="car__price">19 800 000 ₸</div>
+            <div class="car__tags"><span class="tag">187 000 км</span><span class="tag">Автомат</span><span class="tag">Дизель</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Актобе</div>
+          </div>
+        </a>
+
+        <a href="#" class="card car">
+          <div class="car__photo">
+            <svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>
+            <span class="tag tag--accent car__when">2 дня назад</span>
+            <span class="tag car__count">6 фото</span>
+          </div>
+          <div class="car__body">
+            <div class="car__title">Hyundai Elantra<span>2019</span></div>
+            <div class="car__price">8 700 000 ₸</div>
+            <div class="car__tags"><span class="tag">93 000 км</span><span class="tag">Автомат</span><span class="tag">Бензин</span></div>
+            <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>Павлодар</div>
+          </div>
+        </a>
+
+      </div>
+    </section>
+
+    <section class="wrap" style="padding-bottom:80px">
+      <div class="sell">
+        <div class="sell__text">
+          <h2>Продай свою машину</h2>
+          <p>Подтверди телефон, заполни карточку — после проверки объявление появится в каталоге.</p>
+          <a href="new-ad.html" class="btn btn-dark">Подать объявление →</a>
+        </div>
+        <ol class="steps">
+          <li><b>01</b><strong>Телефон</strong><span>Вход по номеру и коду из SMS</span></li>
+          <li><b>02</b><strong>Карточка</strong><span>Характеристики, цена, фото, описание</span></li>
+          <li><b>03</b><strong>Проверка</strong><span>Модератор опубликует или подскажет, что исправить</span></li>
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <!--Подвал-->
+  <footer class="footer" id="rules">
+    <div class="wrap">
+      <span class="logo__text">Форвард Авто</span>
+      <nav><a href="#">Условия использования</a><a href="#">Правила размещения</a><a href="#">Политика конфиденциальности</a><a href="#">Поддержка</a></nav>
+    </div>
+  </footer>
+
+</div>
+</body>
+</html>
