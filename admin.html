@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Кабинет администратора — Форвард Авто</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="admin">
+
+  <!-- Боковое меню администратора -->
+  <nav class="admin__side" aria-label="Панель администратора">
+    <div class="admin__brand">
+      <a href="index.html" class="logo__text">Форвард Авто</a>
+      <span class="role-badge role-badge--admin">Администратор</span>
+    </div>
+    <a href="#moderation" class="is-active">Модерация <span class="counter counter--dark" id="queue-count-side">0</span></a>
+    <a href="#log">Журнал действий</a>
+    <a href="#">Жалобы <span class="counter">3</span></a>
+    <a href="#">Пользователи</a>
+    <a href="#">Справочники</a>
+    <a href="index.html">На сайт</a>
+    <a href="#" data-logout>Выйти</a>
+    <div class="admin__me"><span class="avatar" data-user-avatar></span><span data-user-email></span></div>
+  </nav>
+
+  <main class="admin__main">
+    <div class="admin__head">
+      <h1 id="moderation">Модерация</h1>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span>В очереди</span><b class="accent" id="queue-count">0</b></div>
+      <div class="stat"><span>Проверено сегодня</span><b id="done-count">0</b></div>
+      <div class="stat"><span>Пользователей</span><b data-users-count>—</b></div>
+    </div>
+
+    <div class="admin__grid">
+      <!-- Очередь объявлений на проверку -->
+      <div class="card table-box">
+        <table class="table">
+          <thead><tr><th>Объявление</th><th>Тип</th><th>Продавец</th><th>Ждёт</th></tr></thead>
+          <tbody id="queue"></tbody>
+        </table>
+        <p class="queue-empty" id="queue-empty" hidden>Очередь пуста — все объявления проверены</p>
+      </div>
+
+      <!-- Карточка выбранного объявления -->
+      <section class="card review" id="review">
+        <div class="review__head">
+          <span class="accent review__num" id="r-num"></span>
+          <h2 id="r-title"></h2>
+          <span class="muted" id="r-seller"></span>
+        </div>
+        <img class="review__photo" id="r-photo" alt="">
+        <div class="review__info">
+          <div><span>Цена</span><b id="r-price"></b></div>
+          <div><span>Пробег</span><b id="r-km"></b></div>
+          <div><span>Город</span><b id="r-city"></b></div>
+        </div>
+        <div class="review__changes" id="r-changes"></div>
+        <label class="field">Причина (для возврата или блокировки)
+          <select id="r-reason">
+            <option value="">Выберите причину</option>
+            <option>Чужие или некачественные фото</option>
+            <option>Данные не совпадают с описанием</option>
+            <option>Дубликат объявления</option>
+            <option>Запрещённый контент</option>
+          </select>
+        </label>
+        <label class="field">Комментарий продавцу<textarea id="r-comment" rows="3" placeholder="Что нужно исправить"></textarea></label>
+        <div class="review__actions">
+          <button class="btn" type="button" data-action="publish">Опубликовать</button>
+          <button class="btn-o btn-warn" type="button" data-action="return">Вернуть на исправление</button>
+          <button class="btn btn-danger" type="button" data-action="block">Заблокировать</button>
+        </div>
+        <p class="form-msg" id="r-msg" role="status"></p>
+      </section>
+    </div>
+
+    <!-- Журнал действий (требование ТЗ: дата, администратор, объект, причина) -->
+    <section class="card panel" id="log">
+      <h2>Журнал действий</h2>
+      <div class="table-box" style="flex:none">
+        <table class="table">
+          <thead><tr><th>Время</th><th>Администратор</th><th>Объявление</th><th>Действие</th><th>Причина</th></tr></thead>
+          <tbody id="log-rows"><tr class="log-empty"><td colspan="5" class="muted">Пока нет действий</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+</div>
+<script src="js/auth.js"></script>
+<script>
+  // Все данные — из базы на сервере (server.py → database/avtomarket.db)
+  const ACTIONS = { publish: 'Опубликовано', return: 'Возвращено', block: 'Заблокировано' };
+  const STATUS_CLASS = { publish: 'status--published', return: 'status--fix', block: 'status--blocked' };
+  const money = n => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
+  let queue = [];
+  let selected = 0;
+  let admin = null;
+
+  requireRole('admin').then(async user => {
+    if (!user) return;
+    admin = user;
+    fillUser(user);
+    document.querySelectorAll('[data-action]').forEach(btn =>
+      btn.addEventListener('click', () => decide(btn.dataset.action)));
+    await Promise.all([loadQueue(), loadStats(), loadLog()]);
+  });
+
+  async function loadQueue() {
+    queue = (await api('admin/queue')).queue;
+    if (selected >= queue.length) selected = 0;
+    renderQueue();
+  }
+
+  async function loadStats() {
+    const s = await api('admin/stats');
+    document.getElementById('queue-count').textContent = s.queue;
+    document.getElementById('queue-count-side').textContent = s.queue;
+    document.getElementById('done-count').textContent = s.today;
+    document.querySelector('[data-users-count]').textContent = s.users;
+  }
+
+  async function loadLog() {
+    const { log } = await api('admin/log');
+    const tbody = document.getElementById('log-rows');
+    tbody.innerHTML = log.length ? log.map(r => `
+      <tr><td class="muted">${esc(r.created_at.slice(0, 16))}</td><td>${esc(r.admin)}</td>
+      <td>${esc(r.title)}<small>№ ${r.listing_id}</small></td>
+      <td><span class="status ${STATUS_CLASS[r.action]}">${ACTIONS[r.action]}</span></td>
+      <td class="muted">${esc([r.reason, r.comment].filter(Boolean).join('. ') || '—')}</td></tr>`).join('')
+      : '<tr><td colspan="5" class="muted">Пока нет действий</td></tr>';
+  }
+
+  // список очереди
+  function renderQueue() {
+    const tbody = document.getElementById('queue');
+    tbody.innerHTML = queue.map((q, i) => `
+      <tr class="${i === selected ? 'is-selected' : ''}" data-i="${i}">
+        <td><div class="queue-car"><img src="${esc(q.photo)}" alt=""><div><strong>${esc(q.title)}</strong><small>№ ${q.id}</small></div></div></td>
+        <td><span class="status ${q.is_change ? 'status--fix' : 'status--moderation'}">${q.is_change ? 'Изменение' : 'Новое'}</span></td>
+        <td>${esc(q.seller)}</td>
+        <td class="muted">${esc(q.created_at.slice(11, 16))}</td>
+      </tr>`).join('');
+    tbody.querySelectorAll('tr').forEach(tr => tr.addEventListener('click', () => {
+      selected = +tr.dataset.i; renderQueue();
+    }));
+    document.getElementById('queue-empty').hidden = queue.length > 0;
+    document.getElementById('review').hidden = queue.length === 0;
+    if (queue.length) renderReview(queue[selected]);
+  }
+
+  // карточка выбранного объявления
+  function renderReview(q) {
+    document.getElementById('r-num').textContent = `№ ${q.id} · ${q.is_change ? 'повторная проверка' : 'новое объявление'}`;
+    document.getElementById('r-title').textContent = q.title;
+    document.getElementById('r-seller').textContent = 'Продавец: ' + q.seller;
+    document.getElementById('r-photo').src = q.photo;
+    document.getElementById('r-photo').alt = q.title;
+    document.getElementById('r-price').textContent = money(q.price_kzt) + ' ₸';
+    document.getElementById('r-km').textContent = money(q.mileage_km) + ' км';
+    document.getElementById('r-city').textContent = q.city;
+    document.getElementById('r-changes').innerHTML = q.change_note
+      ? '<strong class="muted">Что изменилось</strong>' + q.change_note.split('\n').map(c => `<div class="diff">${esc(c)}</div>`).join('') +
+        '<span class="muted" style="font-size:13px">Пока проверка идёт, в каталоге показывается прежняя одобренная версия.</span>'
+      : '';
+    document.getElementById('r-reason').value = '';
+    document.getElementById('r-comment').value = '';
+  }
+
+  // решение администратора: сервер меняет статус и пишет журнал
+  async function decide(action) {
+    const q = queue[selected];
+    const msg = document.getElementById('r-msg');
+    try {
+      await api('admin/moderate/' + q.id, {
+        action,
+        reason: document.getElementById('r-reason').value,
+        comment: document.getElementById('r-comment').value
+      });
+      msg.textContent = `${q.title}: ${ACTIONS[action].toLowerCase()}`;
+      msg.className = 'form-msg is-ok';
+      selected = 0;
+      await Promise.all([loadQueue(), loadStats(), loadLog()]);
+    } catch (e) {
+      msg.textContent = e.message;
+      msg.className = 'form-msg is-error';
+    }
+  }
+</script>
+</body>
+</html>
