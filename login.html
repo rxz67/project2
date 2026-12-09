@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Вход и регистрация — Форвард Авто</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="auth">
+
+  <!--Роли-->
+  <aside class="auth__promo">
+    <a href="index.html" class="auth__back">← Форвард Авто</a>
+    <div class="auth__headline">
+      <h2>Покупай. Продавай. Без посредников.</h2>
+      <p>Выберите роль при регистрации: от неё зависит, какие разделы будут в личном кабинете.</p>
+    </div>
+    <ul class="auth__roles">
+      <li><b>01</b><span><strong>Покупатель</strong> — избранное, контакты продавцов, жалобы</span></li>
+      <li><b>02</b><span><strong>Продавец</strong> — всё, что у покупателя, плюс свои объявления</span></li>
+      <li><b>03</b><span><strong>Администратор</strong> — модерация и управление; доступ выдаётся отдельно</span></li>
+    </ul>
+  </aside>
+
+  <!--Дизайн-->
+  <main class="auth__main">
+    <div class="auth__box">
+      <div class="switch" role="tablist">
+        <button class="switch__btn is-active" type="button" data-tab="login" role="tab">Вход</button>
+        <button class="switch__btn" type="button" data-tab="register" role="tab">Регистрация</button>
+      </div>
+
+      <!--Вход-->
+      <form class="auth__form" id="login-form">
+        <div class="auth__title"><h1>С возвращением</h1><p>Войдите по телефону или email и паролю.</p></div>
+        <label class="field">Телефон или email<input name="login" required autocomplete="username"></label>
+        <label class="field">Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+        <div class="auth__row">
+          <label class="check"><input type="checkbox" checked> Запомнить меня</label>
+          <a href="#" class="link-accent">Забыли пароль?</a>
+        </div>
+        <button class="btn" type="submit">Войти</button>
+      </form>
+
+      <!--Регистрация-->
+      <form class="auth__form" id="register-form" hidden>
+        <div class="auth__title"><h1>Создать аккаунт</h1><p>Кем вы будете на площадке?</p></div>
+
+        <div class="roles" role="radiogroup" aria-label="Роль">
+          <label class="role-card">
+            <input type="radio" name="role" value="buyer" class="sr-only">
+            <span class="role-card__top"><strong>Покупатель</strong><span class="role-card__dot"></span></span>
+            <span class="muted">Ищу машину</span>
+          </label>
+          <label class="role-card">
+            <input type="radio" name="role" value="seller" class="sr-only" checked>
+            <span class="role-card__top"><strong>Продавец</strong><span class="role-card__dot"></span></span>
+            <span class="muted">Продаю машину</span>
+          </label>
+        </div>
+
+        <label class="field">Имя<input name="name" required maxlength="60" autocomplete="given-name"></label>
+        <div class="form-2">
+          <label class="field">Телефон<input type="tel" name="phone" required placeholder="+7 700 000 00 00" autocomplete="tel"></label>
+          <label class="field">Email<input type="email" name="email" required placeholder="mail@example.kz" autocomplete="email"></label>
+        </div>
+        <div class="form-2">
+          <label class="field">Пароль<input type="password" name="password" required minlength="8" autocomplete="new-password" id="pass"></label>
+          <label class="field">Повтор пароля<input type="password" name="password2" required autocomplete="new-password"></label>
+        </div>
+        <div class="strength" id="strength"><span></span><span></span><span></span><span></span><em>Минимум 8 символов</em></div>
+        <label class="check check--top"><input type="checkbox" required> <span>Принимаю <a href="#" class="link-accent">условия использования</a> и <a href="#" class="link-accent">политику конфиденциальности</a></span></label>
+        <button class="btn" type="submit" id="reg-btn">Зарегистрироваться как продавец</button>
+      </form>
+
+      <p class="form-msg" id="msg" role="status"></p>
+      <p class="muted demo-note">Демо-вход администратора: <b>admin@forward.kz</b> / <b>admin12345</b></p>
+    </div>
+  </main>
+
+</div>
+
+<script src="js/auth.js"></script>
+<script>
+  const msg = document.getElementById('msg');
+  const show = (text, ok) => { msg.textContent = text; msg.className = 'form-msg ' + (ok ? 'is-ok' : 'is-error'); };
+
+  const current = getCurrentUser();
+  if (current) location.replace(ROLES[current.role].page);
+//Вход и регистрация
+  document.querySelectorAll('.switch__btn').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('.switch__btn').forEach(b => b.classList.toggle('is-active', b === btn));
+    document.getElementById('login-form').hidden = btn.dataset.tab !== 'login';
+    document.getElementById('register-form').hidden = btn.dataset.tab !== 'register';
+    msg.textContent = '';
+  }));
+  if (location.hash === '#register') document.querySelector('[data-tab="register"]').click();
+
+  //Роль зависит от кнопки
+  const regBtn = document.getElementById('reg-btn');
+  document.querySelectorAll('input[name="role"]').forEach(r => r.addEventListener('change', () => {
+    regBtn.textContent = 'Зарегистрироваться как ' + (r.value === 'seller' ? 'продавец' : 'покупатель');
+  }));
+
+  //Индикатор 
+  document.getElementById('pass').addEventListener('input', e => {
+    const v = e.target.value;
+    const score = [v.length >= 8, /[A-ZА-Я]/.test(v), /\d/.test(v), /[^A-Za-zА-Яа-я0-9]/.test(v)].filter(Boolean).length;
+    const box = document.getElementById('strength');
+    box.querySelectorAll('span').forEach((s, i) => s.classList.toggle('is-on', i < score));
+    box.querySelector('em').textContent = ['Минимум 8 символов', 'Слабый пароль', 'Средний пароль', 'Хороший пароль', 'Надёжный пароль'][score];
+  });
+
+  //Регистрация
+  document.getElementById('register-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    if (f.get('password') !== f.get('password2')) return show('Пароли не совпадают');
+    try {
+      const user = await register({ name: f.get('name'), phone: f.get('phone'), email: f.get('email'),
+                                    password: f.get('password'), role: f.get('role') });
+      show('Аккаунт создан!', true);
+      setTimeout(() => location.href = ROLES[user.role].page, 600);
+    } catch (err) { show(err.message); }
+  });
+
+  //Вход
+  document.getElementById('login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = new FormData(e.target);
+    try {
+      const user = await login(f.get('login'), f.get('password'));
+      show('Добро пожаловать, ' + user.name + '!', true);
+      setTimeout(() => location.href = ROLES[user.role].page, 500);
+    } catch (err) { show(err.message); }
+  });
+</script>
+</body>
+</html>
