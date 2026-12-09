@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Кабинет продавца — Форвард Авто</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="#">Каталог</a></nav>
+      <div class="header__actions"></div>
+    </div>
+  </header>
+
+  <main class="wrap cab">
+    <nav class="card side-menu" aria-label="Кабинет продавца">
+      <div class="side-menu__user">
+        <span class="avatar avatar--lg" data-user-avatar></span>
+        <div><strong data-user-name></strong><span class="muted" data-user-phone></span></div>
+      </div>
+      <a href="#ads" class="is-active">Мои объявления</a>
+      <a href="#">Избранное</a>
+      <!-- Статистика продавца -->
+      <div class="side-stats">
+        <div><span>Просмотры</span><b>479</b></div>
+        <div><span>В избранном</span><b class="accent">102</b></div>
+      </div>
+    </nav>
+
+    <section class="cab__main">
+      <div class="cab__head">
+        <h1 class="cab__title" id="ads">Мои объявления</h1>
+      </div>
+
+      <div class="tabs">
+        <button class="tab is-active" type="button" data-filter="all">Все · 5</button>
+        <button class="tab" type="button" data-filter="published">Опубликованы · 3</button>
+        <button class="tab" type="button" data-filter="moderation">На модерации · 1</button>
+        <button class="tab" type="button" data-filter="sold">Продано · 1</button>
+      </div>
+
+      <div class="my-ads">
+        <article class="card my-ad" data-status="published">
+          <img class="my-ad__photo" src="img/camry.jpg" alt="Toyota Camry 2019">
+          <div class="my-ad__info">
+            <div class="my-ad__title">Toyota Camry, 2019 <span class="status status--published">Опубликовано</span></div>
+            <div class="my-ad__price">12 400 000 ₸</div>
+            <div class="muted">№ 104 582 · Алматы · 214 просмотров</div>
+          </div>
+          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
+        </article>
+
+        <article class="card my-ad" data-status="moderation">
+          <img class="my-ad__photo" src="img/tucson.jpg" alt="Hyundai Tucson 2021">
+          <div class="my-ad__info">
+            <div class="my-ad__title">Hyundai Tucson, 2021 <span class="status status--moderation">На модерации</span></div>
+            <div class="my-ad__price">13 900 000 ₸</div>
+            <div class="muted">№ 104 731 · отправлено 8 декабря</div>
+          </div>
+          <div class="my-ad__actions"><button class="btn-line" type="button">Снять с проверки</button></div>
+        </article>
+
+        <article class="card my-ad" data-status="published">
+          <img class="my-ad__photo" src="img/lexus.jpg" alt="Lexus RX 350 2016">
+          <div class="my-ad__info">
+            <div class="my-ad__title">Lexus RX 350, 2016 <span class="status status--published">Опубликовано</span></div>
+            <div class="my-ad__price">17 500 000 ₸</div>
+            <div class="muted">№ 104 455 · Алматы · 167 просмотров</div>
+          </div>
+          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
+        </article>
+
+        <article class="card my-ad" data-status="sold">
+          <img class="my-ad__photo" src="img/rio.jpg" alt="Kia Rio 2018">
+          <div class="my-ad__info">
+            <div class="my-ad__title">Kia Rio, 2018 <span class="status status--sold">Продано</span></div>
+            <div class="my-ad__price">6 300 000 ₸</div>
+            <div class="muted">№ 101 120 · продано 28 ноября</div>
+          </div>
+          <div class="my-ad__actions"><button class="btn-line" type="button">Открыть</button></div>
+        </article>
+
+        <article class="card my-ad" data-status="published">
+          <img class="my-ad__photo" src="img/cobalt.jpg" alt="Chevrolet Cobalt 2022">
+          <div class="my-ad__info">
+            <div class="my-ad__title">Chevrolet Cobalt, 2022 <span class="status status--published">Опубликовано</span></div>
+            <div class="my-ad__price">6 900 000 ₸</div>
+            <div class="muted">№ 103 004 · Караганда · 98 просмотров</div>
+          </div>
+          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+</div>
+<script src="js/auth.js"></script>
+<script>
+  const user = requireRole('seller');
+  if (user) {
+    fillUser(user);
+    // вкладки фильтруют объявления по статусу
+    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('is-active', t === tab));
+      const f = tab.dataset.filter.split(' ');
+      document.querySelectorAll('.my-ad').forEach(ad => ad.hidden = f[0] !== 'all' && !f.includes(ad.dataset.status));
+    }));
+  }
+</script>
+</body>
+</html>
