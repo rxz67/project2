@@ -208,7 +208,7 @@ button, input, select { font: inherit; }
 .promo-box { margin-top: 10px; padding: 16px; border-radius: 14px; border: 1px dashed #3A4A12; background: #12170A; display: flex; flex-direction: column; gap: 10px; font-size: 13px; line-height: 1.45; color: #C9CFD8; }
 .promo-box strong { font-size: 14px; color: var(--accent); }
 .stats { display: flex; flex-wrap: wrap; gap: 12px; }
-.stat { flex: 1 1 150px; padding: 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.stat { flex: 0 1 260px; padding: 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .stat span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
 .stat b { font-family: var(--font-head); font-size: 26px; font-weight: 800; }
 .panel { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -291,3 +291,27 @@ button, input, select { font: inherit; }
 .diff ins { text-decoration: none; color: var(--accent); font-weight: 600; }
 .btn-danger { background: #FF5C4D; color: var(--bg); border: 0; }
 .btn-warn { color: #FFC27A; border-color: #6B4A1C; }
+
+/* --- Меню профиля в шапке (открывается стрелкой) --- */
+.profile { position: relative; }
+.profile__btn { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 3px 10px 3px 3px; border-radius: 999px; border: 1px solid var(--border-2); background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.profile__btn:hover, .profile__btn[aria-expanded="true"] { border-color: var(--accent); }
+.profile__arrow { color: var(--muted); transition: transform .2s; }
+.profile__btn[aria-expanded="true"] .profile__arrow { transform: rotate(180deg); color: var(--accent); }
+.profile__menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 20; width: 260px; padding: 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border-2); box-shadow: 0 16px 40px rgba(0, 0, 0, .45); display: flex; flex-direction: column; gap: 2px; }
+.profile__menu[hidden] { display: none; }
+.profile__info { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px 12px; border-bottom: 1px solid var(--border); margin-bottom: 4px; font-size: 15px; }
+.profile__info span { font-size: 12px; color: var(--muted); }
+.profile__menu a, .profile__logout { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--text-2); }
+.profile__menu a:hover, .profile__logout:hover { background: var(--input); color: var(--accent); }
+.profile__logout { width: 100%; border: 0; background: transparent; font: inherit; font-weight: 600; text-align: left; cursor: pointer; color: #FF9C9C; }
+
+/* --- Статистика в боковом меню кабинета --- */
+.side-stats { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.side-stats div { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--input); }
+.side-stats span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; font-weight: 600; }
+.side-stats b { font-family: var(--font-head); font-size: 18px; font-weight: 800; }
+
+/* --- Переключение роли в меню профиля --- */
+.profile__switch { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: var(--accent); text-align: left; cursor: pointer; }
+.profile__switch:hover { background: var(--input); }

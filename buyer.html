@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Кабинет покупателя — Форвард Авто</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html">Каталог</a></nav>
+      <div class="header__actions"></div>
+    </div>
+  </header>
+
+  <main class="wrap cab">
+    <!--Меню кабинета покупателя-->
+    <nav class="card side-menu" aria-label="Кабинет покупателя">
+      <div class="side-menu__user">
+        <span class="avatar avatar--lg" data-user-avatar></span>
+        <div><strong data-user-name></strong><span class="muted" data-user-phone></span></div>
+      </div>
+      <a href="#favorites" class="is-active">Избранное</a>
+      <a href="#complaints">Мои жалобы</a>
+      <!-- Статистика покупателя -->
+      <div class="side-stats">
+        <div><span>В избранном</span><b class="accent" id="fav-count">5</b></div>
+        <div><span>Жалобы</span><b>1</b></div>
+      </div>
+      <div class="promo-box">
+        <strong>Хотите продать машину?</strong>
+        <span>Станьте продавцом — избранное и история сохранятся.</span>
+        <button class="btn btn-sm" type="button" onclick="becomeSeller()">Стать продавцом</button>
+      </div>
+    </nav>
+
+    <section class="cab__main">
+      <h1 class="cab__title" id="favorites">Избранное</h1>
+
+      <div class="fav-grid">
+        <article class="card fav">
+          <div class="fav__photo"><img src="img/camry.jpg" alt="Toyota Camry 2019"><button class="fav__star" type="button" aria-label="Убрать из избранного">★</button></div>
+          <div class="fav__body">
+            <div class="fav__title"><strong>Toyota Camry</strong><span>2019</span></div>
+            <div class="fav__price">12 400 000 ₸</div>
+            <div class="muted fav__meta">78 000 км · Алматы</div>
+            <a href="#" class="btn-line">Открыть объявление</a>
+          </div>
+        </article>
+
+        <article class="card fav">
+          <div class="fav__photo"><img src="img/prado.jpg" alt="Toyota Prado 2015"><button class="fav__star" type="button" aria-label="Убрать из избранного">★</button></div>
+          <div class="fav__body">
+            <div class="fav__title"><strong>Toyota Prado</strong><span>2015</span></div>
+            <div class="fav__price">19 800 000 ₸</div>
+            <div class="muted fav__meta">187 000 км · Актобе</div>
+            <a href="#" class="btn-line">Открыть объявление</a>
+          </div>
+        </article>
+
+        <article class="card fav">
+          <div class="fav__photo"><img src="img/lexus.jpg" alt="Lexus RX 350 2016"><button class="fav__star" type="button" aria-label="Убрать из избранного">★</button></div>
+          <div class="fav__body">
+            <div class="fav__title"><strong>Lexus RX 350</strong><span>2016</span></div>
+            <div class="fav__price">17 500 000 ₸</div>
+            <div class="muted fav__meta">134 000 км · Алматы</div>
+            <a href="#" class="btn-line">Открыть объявление</a>
+          </div>
+        </article>
+
+        <article class="card fav">
+          <div class="fav__photo"><img src="img/elantra.jpg" alt="Hyundai Elantra 2019"><button class="fav__star" type="button" aria-label="Убрать из избранного">★</button></div>
+          <div class="fav__body">
+            <div class="fav__title"><strong>Hyundai Elantra</strong><span>2019</span></div>
+            <div class="fav__price">8 700 000 ₸</div>
+            <div class="muted fav__meta">93 000 км · Павлодар</div>
+            <a href="#" class="btn-line">Открыть объявление</a>
+          </div>
+        </article>
+
+        <!-- Проданное объявление в избранном: показывается как недоступное (требование ТЗ) -->
+        <article class="card fav is-off">
+          <div class="fav__photo"><img src="img/rio.jpg" alt="Kia Rio 2018"><span class="fav__badge">Продано</span><button class="fav__star" type="button" aria-label="Убрать из избранного">★</button></div>
+          <div class="fav__body">
+            <div class="fav__title"><strong>Kia Rio</strong><span>2018</span></div>
+            <div class="fav__price">6 300 000 ₸</div>
+            <div class="muted fav__meta">112 000 км · Шымкент</div>
+            <span class="btn-line is-disabled">Недоступно</span>
+          </div>
+        </article>
+      </div>
+
+      <section class="card panel" id="complaints">
+        <h2>Мои жалобы</h2>
+        <div class="panel__row">
+          <div><strong>Lada Granta, 2019 · № 103 004</strong><span class="muted">Причина: дубликат объявления · 5 декабря</span></div>
+          <span class="status status--moderation">На рассмотрении</span>
+        </div>
+      </section>
+    </section>
+  </main>
+
+</div>
+<script src="js/auth.js"></script>
+<script>
+  const user = requireRole('buyer');
+  if (user) {
+    fillUser(user);
+    // звезда убирает машину из избранного и обновляет счётчик
+    document.querySelectorAll('.fav__star').forEach(btn => btn.addEventListener('click', () => {
+      btn.closest('.fav').remove();
+      document.getElementById('fav-count').textContent = document.querySelectorAll('.fav').length;
+    }));
+  }
+</script>
+</body>
+</html>

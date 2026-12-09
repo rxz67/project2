@@ -1,6 +1,6 @@
 const ROLES = {
-  buyer:  { name: 'Покупатель',    page: 'index.html' },
-  seller: { name: 'Продавец',      page: 'index.html' },
+  buyer:  { name: 'Покупатель',    page: 'buyer.html' },
+  seller: { name: 'Продавец',      page: 'seller.html' },
   admin:  { name: 'Администратор', page: 'index.html' }
 };
 
@@ -66,13 +66,15 @@ function requireRole(...allowed) {
 }
 
 //Выбор продавца
-function becomeSeller() {
+function switchRole(newRole) {
   const user = getCurrentUser();
   const users = getUsers();
   const stored = users.find(u => u.email === user.email);
-  if (stored) { stored.role = 'seller'; saveUsers(users); setCurrentUser(stored); }
-  location.href = 'seller.html';
+  if (stored) { stored.role = newRole; saveUsers(users); setCurrentUser(stored); }
+  location.href = ROLES[newRole].page;
 }
+function becomeSeller() { switchRole('seller'); }   // покупатель → продавец
+function becomeBuyer()  { switchRole('buyer'); }    // продавец → покупатель (объявления сохраняются)
 
 //Шапка
 function renderHeader() {
@@ -80,12 +82,33 @@ function renderHeader() {
   const box = document.querySelector('.header__actions');
   if (!user || !box) return;
   const role = ROLES[user.role];
-  const addBtn = '';
+  const cabinetLink = role.page !== 'index.html' ? `<a href="${role.page}" role="menuitem">Личный кабинет</a>` : '';
   box.innerHTML = `
     <span class="role-badge role-badge--${user.role}">${role.name}</span>
-    ${addBtn}
-    <span class="user-link"><span class="avatar">${user.name[0].toUpperCase()}</span>${user.name}</span>
-    <button class="btn-o btn-sm" type="button" onclick="logout()">Выйти</button>`;
+    <div class="profile">
+      <button class="profile__btn" type="button" aria-haspopup="menu" aria-expanded="false">
+        <span class="avatar">${user.name[0].toUpperCase()}</span>
+        <span class="profile__name">${user.name}</span>
+        <svg class="profile__arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+      </button>
+      <div class="profile__menu" role="menu" hidden>
+        <div class="profile__info"><strong>${user.name}</strong><span>${user.phone || user.email}</span></div>
+        ${cabinetLink}
+        <a href="#" role="menuitem">Уведомления <span class="counter">2</span></a>
+        <a href="#" role="menuitem">Профиль и пароль</a>
+        ${user.role === 'seller' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeBuyer()">Режим покупателя</button>' : ''}
+        ${user.role === 'buyer' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeSeller()">Режим продавца</button>' : ''}
+        <button type="button" role="menuitem" class="profile__logout" onclick="logout()">Выйти</button>
+      </div>
+    </div>`;
+
+  // открыть / закрыть меню профиля
+  const btn = box.querySelector('.profile__btn');
+  const menu = box.querySelector('.profile__menu');
+  const setOpen = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };
+  btn.addEventListener('click', e => { e.stopPropagation(); setOpen(menu.hidden); });
+  document.addEventListener('click', e => { if (!box.contains(e.target)) setOpen(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
 }
 
 //Функции для заполнения данных 
