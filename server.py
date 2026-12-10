@@ -10,6 +10,7 @@
 Нужен только Python 3 — сторонние библиотеки не используются.
 """
 
+import os
 import hashlib
 import hmac
 import json
@@ -25,7 +26,10 @@ from urllib.parse import parse_qs, unquote, urlparse
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / 'database' / 'avtomarket.db'
 SCHEMA_PATH = ROOT / 'database' / 'schema.sql'
-PORT = 8000
+# На своём компьютере: http://localhost:8000.
+# На хостинге (Render и т.п.) порт приходит в переменной PORT — тогда сервер слушает все адреса.
+PORT = int(os.environ.get('PORT', 8000))
+HOST = '0.0.0.0' if 'PORT' in os.environ else '127.0.0.1'
 SESSION_DAYS = 7
 PBKDF2_ITERATIONS = 600_000
 
@@ -174,6 +178,7 @@ MODEL_PHOTOS = {
     'Corolla': 'img/corolla.jpg', 'Accent': 'img/accent.jpg', 'RAV4': 'img/rav4.jpg',
     'Highlander': 'img/highlander.jpg', 'Sportage': 'img/sportage.jpg', 'Tiguan': 'img/tiguan.jpg',
     'Qashqai': 'img/qashqai.jpg', 'E 200': 'img/e200.jpg', 'K5': 'img/k5.jpg', 'Nexia': 'img/nexia.jpg',
+    'Yaris': 'img/yaris.jpg', 'Picanto': 'img/picanto.jpg',
 }
 
 
@@ -566,7 +571,15 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     init_db()
-    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
+    # Не даём запустить второй сервер на том же порту: иначе на Windows
+    # старая копия продолжает отвечать вместо новой.
+    ThreadingHTTPServer.allow_reuse_address = False
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError:
+        print(f'Порт {PORT} уже занят: где-то ещё работает старый сервер.')
+        print('Закройте его командой:  taskkill /F /IM python.exe   и запустите снова:  py server.py')
+        raise SystemExit(1)
     print(f'Сайт запущен: http://localhost:{PORT}   (остановить: Ctrl + C)')
     try:
         server.serve_forever()

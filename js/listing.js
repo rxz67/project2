@@ -135,6 +135,14 @@ $('complaint').addEventListener('submit', async e => {
     const { listing, similar } = await api('listings/' + id);
     render(listing, similar);
   } catch (e) {
+    // Старый сервер не знает этот адрес и отвечает просто «Не найдено»
+    if (e.message === 'Не найдено' || e.message === 'Доступ только для администратора') {
+      $('not-found').querySelector('h2').textContent = 'Сервер нужно перезапустить';
+      $('not-found').querySelector('p').textContent =
+        'Сервер запущен со старой версией файлов. Остановите его (Ctrl+C) и снова выполните py server.py.';
+    } else if (e.message && !e.message.includes('не найдено')) {
+      $('not-found').querySelector('p').textContent = e.message;
+    }
     $('not-found').hidden = false;
   }
 })();
