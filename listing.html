@@ -10,7 +10,7 @@
 </head>
 <body>
 
-<!-- Иконки -->
+<!-- Иконки-->
 <svg xmlns="http://www.w3.org/2000/svg" style="display:none">
   <symbol id="i-car" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
     <path d="M10 58V49c0-6 4-11 10-12l24-5 18-15c4-3 9-5 14-5h43c5 0 10 1 14 4l24 16 26 6c4 1 7 4 7 8v12"/>
@@ -36,27 +36,30 @@
   <main class="wrap ad">
     <a href="catalog.html" class="ad__back" id="back">← К результатам поиска</a>
 
-    <!-- Объявление не найдено -->
+    <!-- Объявление не найдено-->
     <div class="card empty" id="not-found" hidden>
       <h2>Объявление не найдено</h2>
       <p class="muted">Возможно, оно снято с публикации или ссылка неверная.</p>
       <a href="catalog.html" class="btn">Перейти в каталог</a>
     </div>
 
+    <p class="ad__status-note" id="status-note" hidden></p>
+
     <div class="ad__layout" id="ad" hidden>
       <div class="ad__main">
         <!-- Фото -->
         <div class="card ad__gallery">
           <div class="ad__photo" id="photo"></div>
+          <div class="ad__thumbs" id="thumbs" hidden></div>
         </div>
 
-        <!-- Характеристики -->
+        <!-- Характеристики-->
         <section class="card ad__block">
           <h2>Характеристики</h2>
           <div class="ad__specs" id="specs"></div>
         </section>
 
-        <!-- Описание -->
+        <!-- Описание-->
         <section class="card ad__block">
           <h2>Описание</h2>
           <p class="ad__text" id="description"></p>
@@ -83,7 +86,7 @@
           </div>
           <p class="form-msg" id="msg" role="status"></p>
 
-          <!-- Форма жалобы -->
+          <!-- Форма жалобы-->
           <form class="ad__complaint" id="complaint" hidden>
             <label class="field">Причина
               <select name="reason" required>
@@ -108,7 +111,7 @@
       </aside>
     </div>
 
-    <!-- Похожие объявления -->
+    <!--Похожие объявления-->
     <section class="ad__similar" id="similar-box" hidden>
       <h2>Похожие объявления</h2>
       <div class="cars" id="similar"></div>

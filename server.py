@@ -11,10 +11,13 @@
 """
 
 import os
+import base64
+import binascii
 import hashlib
 import hmac
 import json
 import mimetypes
+import re
 import secrets
 import sqlite3
 from datetime import datetime, timedelta
@@ -75,6 +78,7 @@ LISTING_COLUMNS = {
     'fuel': 'TEXT', 'drive': 'TEXT', 'color': 'TEXT', 'engine': 'TEXT', 'description': 'TEXT',
     'bargain': 'INTEGER NOT NULL DEFAULT 0', 'show_phone': 'INTEGER NOT NULL DEFAULT 1',
     'views_count': 'INTEGER NOT NULL DEFAULT 0',
+    'generation': 'TEXT', 'trim_level': 'TEXT', 'vin': 'TEXT', 'show_vin': 'INTEGER NOT NULL DEFAULT 0',
 }
 
 # Характеристики машин: марка, год, кузов, коробка, топливо, привод, цвет, двигатель
@@ -229,6 +233,95 @@ def init_db():
     print('База данных создана:', DB_PATH)
 
 
+# ---------- новое объявление: проверка полей и фото ----------
+UPLOADS = ROOT / 'uploads' / 'listings'
+MAX_PHOTOS = 8
+CITIES = ('Алматы', 'Астана', 'Шымкент', 'Караганда', 'Актобе', 'Атырау', 'Павлодар',
+          'Усть-Каменогорск', 'Костанай', 'Тараз', 'Семей', 'Кызылорда', 'Уральск', 'Актау', 'Туркестан')
+CHOICES = {
+    'body_type': ('Седан', 'Кроссовер', 'Внедорожник', 'Хэтчбек', 'Универсал', 'Минивэн', 'Купе', 'Пикап'),
+    'gearbox': ('Автомат', 'Механика', 'Вариатор', 'Робот'),
+    'fuel': ('Бензин', 'Дизель', 'Гибрид', 'Газ', 'Электро'),
+    'drive': ('Передний', 'Задний', 'Полный'),
+}
+
+
+def check_listing(data):
+    """Проверяет поля формы. Возвращает (поля для INSERT, None) или (None, текст ошибки)."""
+    def text(name, limit):
+        return ' '.join(str(data.get(name) or '').split())[:limit]
+
+    def number(name):
+        try:
+            return int(str(data.get(name) or '').replace(' ', ''))
+        except ValueError:
+            return None
+
+    brand, model = text('brand', 40), text('model', 40)
+    year, km, price = number('year'), number('mileage_km'), number('price_kzt')
+    this_year = datetime.now().year
+    if not brand or not model:
+        return None, 'Укажите марку и модель'
+    if year is None or not 1950 <= year <= this_year + 1:
+        return None, f'Год выпуска — от 1950 до {this_year + 1}'
+    if km is None or not 0 <= km <= 2_000_000:
+        return None, 'Пробег — от 0 до 2 000 000 км'
+    if price is None or not 100_000 <= price <= 2_000_000_000:
+        return None, 'Цена — от 100 000 до 2 000 000 000 ₸'
+    city = text('city', 40)
+    if city not in CITIES:
+        return None, 'Выберите город из списка'
+    fields = {'user_id': None, 'title': f'{brand} {model}, {year}', 'brand': brand, 'model': model, 'year': year,
+              'mileage_km': km, 'price_kzt': price, 'city': city}
+    for name, allowed in CHOICES.items():
+        value = text(name, 20)
+        if value not in allowed:
+            return None, 'Выберите тип кузова, коробку, топливо и привод'
+        fields[name] = value
+    volume, power = text('volume', 4).replace(',', '.'), number('power')
+    try:
+        volume = float(volume) if volume else None
+    except ValueError:
+        volume = None
+    if volume is not None and not 0.6 <= volume <= 8.5:
+        return None, 'Объём двигателя — от 0,6 до 8,5 л'
+    if power is not None and not 40 <= power <= 1500:
+        return None, 'Мощность — от 40 до 1500 л.с.'
+    parts = [f'{volume:.1f} л'.replace('.', ',') if volume else '', f'{power} л.с.' if power else '']
+    fields['engine'] = ', '.join(p for p in parts if p) or None
+    fields['color'] = text('color', 30) or None
+    fields['generation'] = text('generation', 40) or None
+    fields['trim_level'] = text('trim_level', 40) or None
+    vin = text('vin', 17).upper()
+    if vin and not re.fullmatch(r'[A-HJ-NPR-Z0-9]{17}', vin):
+        return None, 'VIN — 17 символов: латинские буквы (кроме I, O, Q) и цифры'
+    fields['vin'] = vin or None
+    fields['show_vin'] = 1 if vin and data.get('show_vin') else 0
+    fields['description'] = str(data.get('description') or '').strip()[:3000] or None
+    fields['bargain'] = 1 if data.get('bargain') else 0
+    fields['show_phone'] = 1 if data.get('show_phone') else 0
+    return fields, None
+
+
+def decode_image(item):
+    """data:image/...;base64,... → (расширение, байты). Тип проверяем по содержимому файла, а не по названию."""
+    if not isinstance(item, str) or ',' not in item or len(item) > 7_000_000:
+        return None
+    try:
+        raw = base64.b64decode(item.split(',', 1)[1], validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    if len(raw) > 5 * 1024 * 1024:
+        return None
+    if raw[:3] == b'\xff\xd8\xff':
+        return 'jpg', raw
+    if raw[:8] == b'\x89PNG\r\n\x1a\n':
+        return 'png', raw
+    if raw[:4] == b'RIFF' and raw[8:12] == b'WEBP':
+        return 'webp', raw
+    return None
+
+
 SORTS = {
     'date': 'l.published_at DESC, l.id DESC',
     'price_asc': 'l.price_kzt ASC',
@@ -301,9 +394,9 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, message, status=400):
         self.send_json({'error': message}, status)
 
-    def read_json(self):
+    def read_json(self, limit=100_000):
         length = int(self.headers.get('Content-Length') or 0)
-        if length > 100_000:
+        if length > limit:
             return None
         try:
             return json.loads(self.rfile.read(length) or b'{}')
@@ -346,7 +439,7 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, method, path):
         with db() as conn:
             user = self.current_user(conn)
-            data = self.read_json() if method == 'POST' else {}
+            data = self.read_json(60_000_000 if path == '/api/listings' else 100_000) if method == 'POST' else {}
             if data is None:
                 return self.error('Неверный запрос')
 
@@ -434,6 +527,11 @@ class Handler(BaseHTTPRequestHandler):
                 if row['status'] == 'published':
                     conn.execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', (listing_id,))
                 item = {k: row[k] for k in row.keys() if k not in ('seller_phone', 'moderator_comment', 'change_note')}
+                if not row['show_vin'] and not (user and (user['id'] == row['user_id'] or user['role'] == 'admin')):
+                    item['vin'] = None      # VIN по умолчанию видят только владелец и модератор
+                item['photos'] = [r[0] for r in conn.execute(
+                    'SELECT path FROM listing_photos WHERE listing_id = ? ORDER BY position', (listing_id,))] \
+                    or ([row['photo']] if row['photo'] else [])
                 item['phone_available'] = bool(row['status'] == 'published' and row['show_phone'])
                 item['is_favorite'] = bool(user and conn.execute(
                     'SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?', (user['id'], listing_id)).fetchone())
@@ -446,6 +544,47 @@ class Handler(BaseHTTPRequestHandler):
             # дальше — только для вошедших
             if not user:
                 return self.error('Нужно войти', 401)
+
+            # --- новое объявление (только продавец) ---
+            if (method, path) == ('POST', '/api/listings'):
+                if user['role'] != 'seller':
+                    return self.error('Подавать объявления может только продавец', 403)
+                recent = conn.execute("SELECT COUNT(*) FROM listings WHERE user_id = ? "
+                                      "AND created_at > datetime('now', 'localtime', '-1 day')", (user['id'],)).fetchone()[0]
+                if recent >= 10:
+                    return self.error('Не больше 10 объявлений в сутки', 429)
+                fields, problem = check_listing(data)
+                if problem:
+                    return self.error(problem)
+                fields['user_id'] = user['id']
+                draft = bool(data.get('draft'))
+                photos = data.get('photos') or []
+                if not isinstance(photos, list) or len(photos) > MAX_PHOTOS:
+                    return self.error(f'Можно добавить до {MAX_PHOTOS} фото')
+                if not draft and not photos:
+                    return self.error('Добавьте хотя бы одно фото')
+                if not draft and not fields['description']:
+                    return self.error('Добавьте описание автомобиля')
+                images = []
+                for item in photos:
+                    image = decode_image(item)
+                    if not image:
+                        return self.error('Фото должно быть в формате JPG, PNG или WEBP и не больше 5 МБ')
+                    images.append(image)
+                cur = conn.execute(
+                    f"INSERT INTO listings ({', '.join(fields)}, status) VALUES ({', '.join('?' * len(fields))}, ?)",
+                    (*fields.values(), 'draft' if draft else 'moderation'))
+                listing_id = cur.lastrowid
+                UPLOADS.mkdir(parents=True, exist_ok=True)
+                for pos, (ext, raw) in enumerate(images):
+                    name = f'{listing_id}_{secrets.token_hex(6)}.{ext}'      # имя файла придумывает сервер
+                    (UPLOADS / name).write_bytes(raw)
+                    rel = f'uploads/listings/{name}'
+                    conn.execute('INSERT INTO listing_photos (listing_id, path, position) VALUES (?, ?, ?)',
+                                 (listing_id, rel, pos))
+                    if pos == 0:
+                        conn.execute('UPDATE listings SET photo = ? WHERE id = ?', (rel, listing_id))
+                return self.send_json({'id': listing_id, 'status': 'draft' if draft else 'moderation'}, 201)
 
             # --- избранное: добавить / убрать ---
             if method == 'POST' and path.startswith('/api/favorites/'):
@@ -560,6 +699,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-cache')   # браузер всегда сверяется с сервером — без старых версий файлов
         self.end_headers()
         self.wfile.write(body)
 
@@ -571,9 +711,9 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     init_db()
-    # Не даём запустить второй сервер на том же порту: иначе на Windows
-    # старая копия продолжает отвечать вместо новой.
-    ThreadingHTTPServer.allow_reuse_address = False
+    # На Windows не даём запустить второй сервер на том же порту: иначе старая копия
+    # продолжает отвечать вместо новой. На Linux/хостинге это не нужно (и мешает перезапуску).
+    ThreadingHTTPServer.allow_reuse_address = os.name != 'nt'
     try:
         server = ThreadingHTTPServer((HOST, PORT), Handler)
     except OSError:

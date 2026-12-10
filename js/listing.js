@@ -45,13 +45,43 @@ function render(l, similar) {
   document.title = `${l.title} — ${money(l.price_kzt)} ₸, ${l.city} — Форвард Авто`;
   $('title').textContent = l.title;
   $('price').textContent = money(l.price_kzt) + ' ₸';
-  $('photo').innerHTML = (l.photo
-    ? `<img src="${esc(l.photo)}" alt="${esc(l.title)}">`
-    : `<svg viewBox="0 0 200 80" stroke-width="1.8" aria-hidden="true"><use href="#i-car"/></svg>`) +
-    (sold ? '<span class="ad__sold">Продано</span>' : '');
+  // Галерея: большое фото + миниатюры (если фото несколько)
+  const photos = l.photos && l.photos.length ? l.photos : [];
+  const showPhoto = src => {
+    $('photo').innerHTML = (src
+      ? `<img src="${esc(src)}" alt="${esc(l.title)}">`
+      : `<svg viewBox="0 0 200 80" stroke-width="1.8" aria-hidden="true"><use href="#i-car"/></svg>`) +
+      (sold ? '<span class="ad__sold">Продано</span>' : '');
+  };
+  showPhoto(photos[0]);
+  if (photos.length > 1) {
+    $('thumbs').innerHTML = photos.map((p, i) =>
+      `<button type="button" class="ad__thumb${i ? '' : ' is-on'}" data-i="${i}" aria-label="Фото ${i + 1}"><img src="${esc(p)}" alt=""></button>`).join('');
+    $('thumbs').hidden = false;
+    $('thumbs').addEventListener('click', e => {
+      const b = e.target.closest('.ad__thumb');
+      if (!b) return;
+      $('thumbs').querySelectorAll('.ad__thumb').forEach(x => x.classList.toggle('is-on', x === b));
+      showPhoto(photos[+b.dataset.i]);
+    });
+  }
+
+  // Своё объявление, которое ещё не опубликовано, видит только владелец (и админ)
+  const STATUS_NOTE = {
+    moderation: 'Объявление на проверке у модератора. Покупатели увидят его после публикации.',
+    draft: 'Это черновик. Его видите только вы.',
+    needs_fix: 'Модератор вернул объявление на исправление.',
+    blocked: 'Объявление заблокировано модератором.',
+  };
+  if (STATUS_NOTE[l.status]) {
+    $('status-note').textContent = STATUS_NOTE[l.status];
+    $('status-note').hidden = false;
+  }
 
   const tags = [];
+  const STATUS_TAG = { moderation: 'На модерации', draft: 'Черновик', needs_fix: 'На исправлении', blocked: 'Заблокировано' };
   if (sold) tags.push('<span class="tag ad__tag-sold">Продано</span>');
+  else if (STATUS_TAG[l.status]) tags.push(`<span class="tag">${STATUS_TAG[l.status]}</span>`);
   else tags.push('<span class="tag tag--accent">Проверено</span>');
   if (l.bargain && !sold) tags.push('<span class="tag">Торг</span>');
   tags.push(`<span class="tag">${esc(l.city)}</span>`);
@@ -60,7 +90,7 @@ function render(l, similar) {
   const specs = [
     ['Год', l.year], ['Пробег', l.mileage_km != null ? money(l.mileage_km) + ' км' : null],
     ['Кузов', l.body_type], ['Коробка', l.gearbox], ['Топливо', l.fuel], ['Привод', l.drive],
-    ['Двигатель', l.engine], ['Цвет', l.color]
+    ['Двигатель', l.engine], ['Цвет', l.color], ['Поколение', l.generation], ['Комплектация', l.trim_level], ['VIN', l.vin]
   ].filter(([, v]) => v);
   $('specs').innerHTML = specs.map(([k, v]) => `<div class="ad__spec"><span>${k}</span><strong>${esc(v)}</strong></div>`).join('');
 
@@ -74,6 +104,8 @@ function render(l, similar) {
   // Телефон: по нажатию; у проданного скрыт (требование ТЗ)
   if (sold) {
     $('phone-box').innerHTML = '<p class="ad__note">Автомобиль продан, контакты продавца скрыты.</p>';
+  } else if (l.status !== 'published') {
+    $('phone-box').innerHTML = '<p class="ad__note">Телефон появится после публикации.</p>';
   } else if (!l.phone_available) {
     $('phone-box').innerHTML = '<p class="ad__note">Продавец скрыл номер телефона.</p>';
   } else {

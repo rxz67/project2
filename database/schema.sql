@@ -60,6 +60,10 @@ CREATE TABLE IF NOT EXISTS listings (
     bargain            INTEGER NOT NULL DEFAULT 0 CHECK (bargain IN (0, 1)),     -- возможен торг
     show_phone         INTEGER NOT NULL DEFAULT 1 CHECK (show_phone IN (0, 1)),  -- показывать номер
     views_count        INTEGER NOT NULL DEFAULT 0,
+    generation         TEXT,                              -- поколение: XV70 (2017–2021)
+    trim_level         TEXT,                              -- комплектация: Prestige
+    vin                TEXT,                              -- 17 символов
+    show_vin           INTEGER NOT NULL DEFAULT 0 CHECK (show_vin IN (0, 1)),   -- показывать VIN всем
     status             TEXT    NOT NULL DEFAULT 'moderation'
                        CHECK (status IN ('draft', 'moderation', 'published',
                                          'needs_fix', 'sold', 'blocked')),
@@ -108,3 +112,12 @@ CREATE TABLE IF NOT EXISTS complaints (
     status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+-- Фотографии объявления (первое по порядку — главное, его путь дублируется в listings.photo)
+CREATE TABLE IF NOT EXISTS listing_photos (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id  INTEGER NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+    path        TEXT    NOT NULL,                  -- uploads/listings/<id>_<случайное>.jpg
+    position    INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_listing_photos ON listing_photos (listing_id, position);

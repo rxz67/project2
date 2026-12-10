@@ -408,3 +408,66 @@ button, input, select { font: inherit; }
 .ad__similar { display: flex; flex-direction: column; gap: 18px; padding-top: 12px; }
 .ad__similar[hidden] { display: none; }
 .ad__similar h2 { font-size: 24px; font-weight: 700; }
+
+/* Страница объявления: миниатюры и статус */
+.ad__thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.ad__thumbs[hidden] { display: none; }
+.ad__thumb { width: 96px; aspect-ratio: 3 / 2; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid transparent; background: var(--surface-2); cursor: pointer; opacity: .7; }
+.ad__thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ad__thumb.is-on, .ad__thumb:hover { border-color: var(--accent); opacity: 1; }
+.ad__status-note { margin: 0; padding: 14px 18px; border-radius: var(--radius-sm); border: 1px dashed rgba(200, 240, 49, .45); background: rgba(200, 240, 49, .06); color: var(--text-2); font-size: 14px; }
+.ad__status-note[hidden] { display: none; }
+
+/* Подать объявление */
+.newad { padding-top: 28px; padding-bottom: 64px; display: flex; flex-direction: column; gap: 22px; }
+.newad__layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.newad__layout[hidden] { display: none; }
+.newad__form { flex: 1 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.newad__head h1 { font-family: var(--font-head); font-size: 34px; font-weight: 800; text-transform: uppercase; letter-spacing: -.01em; margin: 0 0 8px; }
+.newad__head p { margin: 0; }
+.newad__step { padding: 24px; display: flex; flex-direction: column; gap: 16px; border: 1px solid var(--border); transition: border-color .2s; }
+.newad__step.is-error { border-color: #FF9C9C; }
+.newad__step h2 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 18px; }
+.newad__num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; background: var(--accent); color: var(--bg); font-family: var(--font-head); font-size: 14px; }
+.newad__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.newad__grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.newad__hint { margin: -6px 0 0; font-size: 13px; }
+.newad__count { align-self: flex-end; margin-top: -8px; font-size: 12px; }
+.newad__photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.newad__photo { position: relative; margin: 0; aspect-ratio: 3 / 2; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2); }
+.newad__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.newad__main { position: absolute; left: 8px; bottom: 8px; padding: 3px 9px; border-radius: 6px; background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 700; }
+.newad__photo-btn { position: absolute; left: 8px; bottom: 8px; padding: 4px 9px; border: 0; border-radius: 6px; background: rgba(12, 14, 19, .8); color: var(--text); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.newad__photo-btn:hover { color: var(--accent); }
+.newad__remove { position: absolute; top: 6px; right: 6px; width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(12, 14, 19, .8); color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; }
+.newad__remove:hover { background: #FF6B6B; }
+.newad__add { display: flex; align-items: center; justify-content: center; aspect-ratio: 3 / 2; border: 1.5px dashed var(--accent); border-radius: var(--radius-sm); background: rgba(200, 240, 49, .06); color: var(--accent); font-size: 14px; font-weight: 700; cursor: pointer; transition: background .2s; }
+.newad__add:hover, .newad__add:focus-within { background: rgba(200, 240, 49, .14); }
+.newad__add[hidden] { display: none; }
+.newad__submit { display: flex; flex-wrap: wrap; gap: 12px; }
+.newad__submit .btn, .newad__submit .btn-o { min-height: 52px; padding: 0 26px; }
+.newad__submit button:disabled { opacity: .6; cursor: wait; }
+.newad__aside { flex: 0 1 320px; min-width: 260px; display: flex; flex-direction: column; gap: 16px; position: sticky; top: 24px; }
+.newad__progress, .newad__info { padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.newad__info { background: rgba(200, 240, 49, .06); border: 1px solid rgba(200, 240, 49, .3); }
+.newad__info strong { color: var(--accent); }
+.newad__info p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-2); }
+.newad__progress-top { display: flex; justify-content: space-between; align-items: baseline; }
+.newad__progress-top span { font-family: var(--font-head); font-size: 22px; color: var(--accent); }
+.newad__bar { height: 8px; border-radius: 99px; background: var(--input); overflow: hidden; }
+.newad__bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.newad__checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; color: var(--muted); }
+.newad__checklist li::before { content: '○'; display: inline-block; width: 22px; }
+.newad__checklist li.is-done { color: var(--text); }
+.newad__checklist li.is-done::before { content: '✓'; color: var(--accent); font-weight: 700; }
+.newad__done-icon { display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--bg); font-size: 30px; font-weight: 800; }
+.newad__done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 6px; }
+
+.newad__step-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.newad__step-top .newad__hint { margin: 0; }
+.newad__photos { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.newad__slot { position: relative; aspect-ratio: 3 / 2; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--input); cursor: pointer; padding: 0; }
+.newad__slot:hover { border-color: var(--accent); }
+.newad__slot--main { border-color: var(--accent); }
+.newad__slot-num { position: absolute; left: 10px; bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.newad__step .check .muted { font-size: 13px; }

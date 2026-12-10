@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Подать объявление — Форвард Авто</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html">Каталог</a><a href="seller.html">Мои объявления</a></nav>
+      <div class="header__actions"><a href="login.html" class="btn-o btn-sm">Войти</a></div>
+    </div>
+  </header>
+
+  <main class="wrap newad">
+    <div class="breadcrumbs"><a href="index.html">Главная</a> / <span>Подать объявление</span></div>
+
+    <div class="card empty" id="loading"><p class="muted">Загрузка…</p></div>
+
+    <div class="card empty" id="need-seller" hidden>
+      <h2>Объявления подают продавцы</h2>
+      <p class="muted">Вы сейчас в режиме покупателя. Переключитесь на продавца — избранное и история сохранятся.</p>
+      <button class="btn" type="button" id="to-seller">Стать продавцом</button>
+      <p class="form-msg" id="role-msg"></p>
+    </div>
+
+    <div class="card empty" id="is-admin" hidden>
+      <h2>Администратор не подаёт объявления</h2>
+      <p class="muted">Войдите под аккаунтом продавца, чтобы разместить автомобиль.</p>
+      <a href="admin.html" class="btn">В панель модерации</a>
+    </div>
+
+    <div class="card empty newad__done" id="done" hidden>
+      <span class="newad__done-icon" aria-hidden="true">✓</span>
+      <h2 id="done-title">Объявление отправлено на модерацию</h2>
+      <p class="muted" id="done-text">Модератор проверит его в течение дня. После публикации оно появится в каталоге.</p>
+      <div class="newad__done-actions">
+        <a href="#" class="btn" id="done-link">Посмотреть объявление</a>
+        <a href="new-ad.html" class="btn-o">Подать ещё одно</a>
+        <a href="seller.html" class="btn-o">В личный кабинет</a>
+      </div>
+    </div>
+
+    <div class="newad__layout" id="form-box" hidden>
+      <form class="newad__form" id="ad-form" novalidate>
+        <div class="newad__head">
+          <h1>Новое объявление</h1>
+          <p class="muted">Поля со звёздочкой обязательны. Черновик можно сохранить и дополнить позже.</p>
+        </div>
+
+        <section class="card newad__step" data-step="car">
+          <h2><span class="newad__num">1</span>Автомобиль</h2>
+          <div class="newad__grid newad__grid--3">
+            <label class="field">Марка *<input name="brand" list="brands" required maxlength="40" placeholder="Toyota" autocomplete="off"></label>
+            <label class="field">Модель *<input name="model" list="models" required maxlength="40" placeholder="Camry" autocomplete="off"></label>
+            <label class="field">Год выпуска *<select name="year" required><option value="">Выберите</option></select></label>
+            <label class="field">Пробег, км *<input name="mileage_km" inputmode="numeric" required maxlength="9" placeholder="78 000" data-money></label>
+            <label class="field">Поколение<input name="generation" maxlength="40" placeholder="XV70 (2017–2021)"></label>
+            <label class="field">Комплектация<input name="trim_level" maxlength="40" placeholder="Prestige"></label>
+          </div>
+          <datalist id="brands"></datalist>
+          <datalist id="models"></datalist>
+        </section>
+
+        <section class="card newad__step" data-step="specs">
+          <h2><span class="newad__num">2</span>Характеристики</h2>
+          <div class="newad__grid newad__grid--3">
+            <label class="field">Тип кузова *<select name="body_type" data-choices required></select></label>
+            <label class="field">Коробка передач *<select name="gearbox" data-choices required></select></label>
+            <label class="field">Топливо *<select name="fuel" data-choices required></select></label>
+            <label class="field">Привод *<select name="drive" data-choices required></select></label>
+            <label class="field">Объём двигателя, л<input name="volume" inputmode="decimal" maxlength="4" placeholder="2,5"></label>
+            <label class="field">Мощность, л.с.<input name="power" inputmode="numeric" maxlength="4" placeholder="181"></label>
+            <label class="field">Цвет<select name="color"><option value="">Выберите</option><option>Белый</option><option>Чёрный</option><option>Серебристый</option><option>Серый</option><option>Синий</option><option>Красный</option><option>Коричневый</option><option>Зелёный</option><option>Бежевый</option></select></label>
+            <label class="field">VIN<input name="vin" maxlength="17" placeholder="17 символов" autocomplete="off" spellcheck="false"></label>
+          </div>
+          <label class="check"><input type="checkbox" name="show_vin"> Показывать VIN в объявлении <span class="muted">— по умолчанию его видите только вы и модератор</span></label>
+        </section>
+
+        <section class="card newad__step" data-step="photos">
+          <div class="newad__step-top">
+            <h2><span class="newad__num">3</span>Фотографии *</h2>
+            <span class="muted newad__hint">JPG, PNG, WEBP · до 8 фото · первое — главное</span>
+          </div>
+          <div class="newad__photos" id="photos">
+            <label class="newad__add" id="add-photo">
+              <input type="file" accept="image/jpeg,image/png,image/webp" multiple class="sr-only" id="photo-input">
+              <span>+ Добавить фото</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="card newad__step" data-step="price">
+          <h2><span class="newad__num">4</span>Цена и описание</h2>
+          <div class="newad__grid">
+            <label class="field">Цена, ₸ *<input name="price_kzt" inputmode="numeric" required maxlength="13" placeholder="12 400 000" data-money></label>
+            <label class="field">Город *<select name="city" required><option value="">Выберите город</option></select></label>
+          </div>
+          <label class="check"><input type="checkbox" name="bargain"> Возможен торг</label>
+          <label class="field">Описание *
+            <textarea name="description" maxlength="3000" rows="5" placeholder="Один владелец, обслуживание по регламенту, все чеки на руках…"></textarea>
+          </label>
+          <span class="muted newad__count" id="desc-count">0 / 3000</span>
+        </section>
+
+        <section class="card newad__step" data-step="contacts">
+          <h2><span class="newad__num">5</span>Контакты</h2>
+          <div class="newad__grid">
+            <label class="field">Имя<input id="c-name" disabled></label>
+            <label class="field">Телефон<input id="c-phone" disabled></label>
+          </div>
+          <label class="check"><input type="checkbox" name="show_phone" checked> Показывать номер в объявлении</label>
+        </section>
+
+        <p class="form-msg" id="msg" role="alert"></p>
+        <div class="newad__submit">
+          <button class="btn" type="submit" id="send-btn">Отправить на модерацию →</button>
+          <button class="btn-o" type="button" id="draft-btn">Сохранить черновик</button>
+        </div>
+      </form>
+
+      <aside class="newad__aside">
+        <div class="card newad__progress">
+          <div class="newad__progress-top"><strong>Заполнено</strong><span id="percent">0%</span></div>
+          <div class="newad__bar"><span id="bar"></span></div>
+          <ul class="newad__checklist" id="checklist">
+            <li data-step="car">Автомобиль</li>
+            <li data-step="specs">Характеристики</li>
+            <li data-step="photos">Фотографии</li>
+            <li data-step="price">Цена и описание</li>
+            <li data-step="contacts">Контакты</li>
+          </ul>
+        </div>
+        <div class="card newad__info">
+          <strong>Как работает проверка</strong>
+          <p class="muted">Модератор проверяет объявление в течение дня: совпадают ли фото, цена и описание. Если что-то не так — объявление вернётся с комментарием, что исправить.</p>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span class="logo__text">Форвард Авто</span>
+      <nav><a href="index.html#rules">Правила площадки</a><a href="index.html#rules">Поддержка</a></nav>
+    </div>
+  </footer>
+
+</div>
+
+<script src="js/auth.js?v=4"></script>
+<script src="js/new-ad.js?v=4"></script>
+</body>
+</html>
