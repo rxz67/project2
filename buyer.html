@@ -50,7 +50,7 @@
             <div class="fav__title"><strong>Toyota Camry</strong><span>2019</span></div>
             <div class="fav__price">12 400 000 ₸</div>
             <div class="muted fav__meta">78 000 км · Алматы</div>
-            <a href="#" class="btn-line">Открыть объявление</a>
+            <a href="catalog.html" class="btn-line">Открыть объявление</a>
           </div>
         </article>
 
@@ -60,7 +60,7 @@
             <div class="fav__title"><strong>Toyota Prado</strong><span>2015</span></div>
             <div class="fav__price">19 800 000 ₸</div>
             <div class="muted fav__meta">187 000 км · Актобе</div>
-            <a href="#" class="btn-line">Открыть объявление</a>
+            <a href="catalog.html" class="btn-line">Открыть объявление</a>
           </div>
         </article>
 
@@ -70,7 +70,7 @@
             <div class="fav__title"><strong>Lexus RX 350</strong><span>2016</span></div>
             <div class="fav__price">17 500 000 ₸</div>
             <div class="muted fav__meta">134 000 км · Алматы</div>
-            <a href="#" class="btn-line">Открыть объявление</a>
+            <a href="catalog.html" class="btn-line">Открыть объявление</a>
           </div>
         </article>
 
@@ -80,7 +80,7 @@
             <div class="fav__title"><strong>Hyundai Elantra</strong><span>2019</span></div>
             <div class="fav__price">8 700 000 ₸</div>
             <div class="muted fav__meta">93 000 км · Павлодар</div>
-            <a href="#" class="btn-line">Открыть объявление</a>
+            <a href="catalog.html" class="btn-line">Открыть объявление</a>
           </div>
         </article>
 
@@ -109,15 +109,15 @@
 </div>
 <script src="js/auth.js"></script>
 <script>
-  const user = requireRole('buyer');
-  if (user) {
+  requireRole('buyer').then(user => {
+    if (!user) return;
     fillUser(user);
     // звезда убирает машину из избранного и обновляет счётчик
     document.querySelectorAll('.fav__star').forEach(btn => btn.addEventListener('click', () => {
       btn.closest('.fav').remove();
       document.getElementById('fav-count').textContent = document.querySelectorAll('.fav').length;
     }));
-  }
+  });
 </script>
 </body>
 </html>

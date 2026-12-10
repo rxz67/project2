@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Каталог автомобилей — Форвард Авто</title>
+  <meta name="description" content="Автомобили от частных продавцов в Казахстане: поиск по марке, модели, городу, цене, году и пробегу.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Иконки -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-car" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 58V49c0-6 4-11 10-12l24-5 18-15c4-3 9-5 14-5h43c5 0 10 1 14 4l24 16 26 6c4 1 7 4 7 8v12"/>
+    <path d="M10 58h16M54 58h92M174 58h16M70 31l12-12h34l20 12zM104 19v12M180 42h6"/>
+    <circle cx="40" cy="58" r="14"/><circle cx="40" cy="58" r="5"/>
+    <circle cx="160" cy="58" r="14"/><circle cx="160" cy="58" r="5"/>
+  </symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M12 21s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>
+  </symbol>
+</svg>
+
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html" class="is-current">Каталог</a></nav>
+      <div class="header__actions"><a href="login.html" class="btn-o btn-sm">Войти</a></div>
+    </div>
+  </header>
+
+  <main class="wrap catalog">
+    <div class="catalog__top">
+      <div class="breadcrumbs"><a href="index.html">Главная</a> / <span>Каталог</span></div>
+      <div class="catalog__title"><h1 id="title">Все автомобили</h1><span class="muted" id="found"></span></div>
+    </div>
+
+    <div class="catalog__layout">
+      <!-- Фильтры -->
+      <aside class="catalog__side">
+        <form class="card filters" id="filters">
+          <h2>Фильтры</h2>
+          <label class="field">Марка<select name="brand" id="f-brand"><option value="">Любая</option></select></label>
+          <label class="field">Модель<select name="model" id="f-model" disabled><option value="">Сначала выберите марку</option></select></label>
+          <label class="field">Город<select name="city" id="f-city"><option value="">Весь Казахстан</option></select></label>
+          <div class="field">Цена, ₸
+            <div class="field__row"><input name="price_from" inputmode="numeric" placeholder="от" aria-label="Цена от"><input name="price_to" inputmode="numeric" placeholder="до" aria-label="Цена до"></div>
+          </div>
+          <div class="field">Год выпуска
+            <div class="field__row"><input name="year_from" inputmode="numeric" placeholder="от" aria-label="Год от"><input name="year_to" inputmode="numeric" placeholder="до" aria-label="Год до"></div>
+          </div>
+          <label class="field">Пробег до, км<input name="km_to" inputmode="numeric" placeholder="Любой"></label>
+          <div class="field">Тип кузова<div class="chips" id="f-body" data-name="body"></div></div>
+          <div class="field">Коробка передач<div class="chips" id="f-gearbox" data-name="gearbox"></div></div>
+          <label class="field">Топливо<select name="fuel" id="f-fuel"><option value="">Любое</option></select></label>
+          <label class="field">Привод<select name="drive" id="f-drive"><option value="">Любой</option></select></label>
+          <div class="filters__buttons">
+            <button class="btn" type="submit">Показать</button>
+            <button class="btn-o" type="button" data-reset>Сбросить фильтры</button>
+          </div>
+        </form>
+      </aside>
+
+      <!-- Выдача -->
+      <section class="catalog__main">
+        <div class="catalog__toolbar">
+          <div class="chips" id="active"></div>
+          <label class="sort">Сортировка
+            <select id="sort">
+              <option value="date">Сначала свежие</option>
+              <option value="price_asc">Сначала дешёвые</option>
+              <option value="price_desc">Сначала дорогие</option>
+              <option value="year">По году: новее</option>
+              <option value="km">По пробегу: меньше</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="cars" id="results"></div>
+
+        <!-- Если ничего не найдено (требование ТЗ) -->
+        <div class="card empty" id="empty" hidden>
+          <h2>Ничего не найдено</h2>
+          <p class="muted">Попробуйте изменить условия поиска или сбросить фильтры.</p>
+          <button class="btn" type="button" data-reset>Сбросить фильтры</button>
+        </div>
+
+        <nav class="pagination" id="pagination" aria-label="Страницы"></nav>
+      </section>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span class="logo__text">Форвард Авто</span>
+      <nav><a href="index.html#rules">Правила площадки</a><a href="index.html#rules">Поддержка</a></nav>
+    </div>
+  </footer>
+
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/catalog.js"></script>
+</body>
+</html>

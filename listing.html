@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Объявление — Форвард Авто</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Иконки -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-car" viewBox="0 0 200 80" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M10 58V49c0-6 4-11 10-12l24-5 18-15c4-3 9-5 14-5h43c5 0 10 1 14 4l24 16 26 6c4 1 7 4 7 8v12"/>
+    <path d="M10 58h16M54 58h92M174 58h16M70 31l12-12h34l20 12zM104 19v12M180 42h6"/>
+    <circle cx="40" cy="58" r="14"/><circle cx="40" cy="58" r="5"/>
+    <circle cx="160" cy="58" r="14"/><circle cx="160" cy="58" r="5"/>
+  </symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+    <path d="M12 21s-7-6.3-7-12a7 7 0 0 1 14 0c0 5.7-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>
+  </symbol>
+</svg>
+
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html">Каталог</a></nav>
+      <div class="header__actions"><a href="login.html" class="btn-o btn-sm">Войти</a></div>
+    </div>
+  </header>
+
+  <main class="wrap ad">
+    <a href="catalog.html" class="ad__back" id="back">← К результатам поиска</a>
+
+    <!-- Объявление не найдено -->
+    <div class="card empty" id="not-found" hidden>
+      <h2>Объявление не найдено</h2>
+      <p class="muted">Возможно, оно снято с публикации или ссылка неверная.</p>
+      <a href="catalog.html" class="btn">Перейти в каталог</a>
+    </div>
+
+    <div class="ad__layout" id="ad" hidden>
+      <div class="ad__main">
+        <!-- Фото -->
+        <div class="card ad__gallery">
+          <div class="ad__photo" id="photo"></div>
+        </div>
+
+        <!-- Характеристики -->
+        <section class="card ad__block">
+          <h2>Характеристики</h2>
+          <div class="ad__specs" id="specs"></div>
+        </section>
+
+        <!-- Описание -->
+        <section class="card ad__block">
+          <h2>Описание</h2>
+          <p class="ad__text" id="description"></p>
+          <span class="muted ad__meta" id="meta"></span>
+        </section>
+      </div>
+
+      <!-- Цена, продавец, действия -->
+      <aside class="ad__aside">
+        <div class="card ad__offer">
+          <div class="ad__tags" id="tags"></div>
+          <h1 id="title"></h1>
+          <div class="ad__price" id="price"></div>
+
+          <div class="ad__seller">
+            <span class="avatar avatar--lg" id="seller-avatar"></span>
+            <div><strong id="seller-name"></strong><span class="muted">Частный продавец · номер подтверждён</span></div>
+          </div>
+
+          <div id="phone-box"></div>
+          <div class="ad__actions">
+            <button class="btn-o" type="button" id="fav" aria-pressed="false">☆ В избранное</button>
+            <button class="btn-o" type="button" id="complain-btn">Пожаловаться</button>
+          </div>
+          <p class="form-msg" id="msg" role="status"></p>
+
+          <!-- Форма жалобы -->
+          <form class="ad__complaint" id="complaint" hidden>
+            <label class="field">Причина
+              <select name="reason" required>
+                <option value="">Выберите причину</option>
+                <option>Мошенничество</option>
+                <option>Неверные данные об автомобиле</option>
+                <option>Автомобиль уже продан</option>
+                <option>Дубликат объявления</option>
+                <option>Запрещённый контент</option>
+                <option>Другое</option>
+              </select>
+            </label>
+            <label class="field">Комментарий (необязательно)<textarea name="comment" rows="3" maxlength="1000"></textarea></label>
+            <button class="btn" type="submit">Отправить жалобу</button>
+          </form>
+        </div>
+
+        <div class="ad__safe">
+          <strong>Безопасная сделка</strong>
+          <span>Осматривайте автомобиль лично и не переводите предоплату до встречи с продавцом.</span>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Похожие объявления -->
+    <section class="ad__similar" id="similar-box" hidden>
+      <h2>Похожие объявления</h2>
+      <div class="cars" id="similar"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span class="logo__text">Форвард Авто</span>
+      <nav><a href="index.html#rules">Правила площадки</a><a href="index.html#rules">Поддержка</a></nav>
+    </div>
+  </footer>
+
+</div>
+
+<script src="js/auth.js"></script>
+<script src="js/listing.js"></script>
+</body>
+</html>

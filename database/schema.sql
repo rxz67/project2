@@ -47,6 +47,19 @@ CREATE TABLE IF NOT EXISTS listings (
     mileage_km         INTEGER NOT NULL CHECK (mileage_km >= 0),
     city               TEXT    NOT NULL,
     photo              TEXT,                              -- путь к главному фото
+    brand              TEXT,                              -- марка: Toyota
+    model              TEXT,                              -- модель: Camry
+    year               INTEGER CHECK (year BETWEEN 1950 AND 2030),
+    body_type          TEXT,                              -- Седан, Кроссовер, Внедорожник, Хэтчбек
+    gearbox            TEXT,                              -- Автомат, Механика, Вариатор, Робот
+    fuel               TEXT,                              -- Бензин, Дизель, Гибрид
+    drive              TEXT,                              -- Передний, Задний, Полный
+    color              TEXT,
+    engine             TEXT,                              -- «2.5 л, 181 л.с.»
+    description        TEXT,
+    bargain            INTEGER NOT NULL DEFAULT 0 CHECK (bargain IN (0, 1)),     -- возможен торг
+    show_phone         INTEGER NOT NULL DEFAULT 1 CHECK (show_phone IN (0, 1)),  -- показывать номер
+    views_count        INTEGER NOT NULL DEFAULT 0,
     status             TEXT    NOT NULL DEFAULT 'moderation'
                        CHECK (status IN ('draft', 'moderation', 'published',
                                          'needs_fix', 'sold', 'blocked')),
@@ -72,3 +85,26 @@ CREATE TABLE IF NOT EXISTS admin_log (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_admin_log_date ON admin_log (created_at);
+
+-- ---------------------------------------------------------------------
+-- 5. ИЗБРАННОЕ (связь «многие ко многим» между users и listings)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS favorites (
+    user_id     INTEGER NOT NULL REFERENCES users (id)    ON DELETE CASCADE,
+    listing_id  INTEGER NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+    added_at    TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+    PRIMARY KEY (user_id, listing_id)          -- одно объявление — один раз
+);
+
+-- ---------------------------------------------------------------------
+-- 6. ЖАЛОБЫ НА ОБЪЯВЛЕНИЯ
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS complaints (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    listing_id  INTEGER NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+    user_id     INTEGER NOT NULL REFERENCES users (id)    ON DELETE CASCADE,
+    reason      TEXT    NOT NULL,
+    comment     TEXT,
+    status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

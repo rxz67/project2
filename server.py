@@ -20,7 +20,7 @@ from datetime import datetime, timedelta
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / 'database' / 'avtomarket.db'
@@ -65,12 +65,133 @@ def db():
     return conn
 
 
+# Новые поля объявлений (для базы, созданной до каталога)
+LISTING_COLUMNS = {
+    'brand': 'TEXT', 'model': 'TEXT', 'year': 'INTEGER', 'body_type': 'TEXT', 'gearbox': 'TEXT',
+    'fuel': 'TEXT', 'drive': 'TEXT', 'color': 'TEXT', 'engine': 'TEXT', 'description': 'TEXT',
+    'bargain': 'INTEGER NOT NULL DEFAULT 0', 'show_phone': 'INTEGER NOT NULL DEFAULT 1',
+    'views_count': 'INTEGER NOT NULL DEFAULT 0',
+}
+
+# Характеристики машин: марка, год, кузов, коробка, топливо, привод, цвет, двигатель
+CARS = {
+    'Camry':              ('Toyota', 2019, 'Седан', 'Автомат', 'Бензин', 'Передний', 'Белый', '2.5 л, 181 л.с.'),
+    'Tucson':             ('Hyundai', 2021, 'Кроссовер', 'Автомат', 'Бензин', 'Полный', 'Белый', '2.0 л, 150 л.с.'),
+    'Rio':                ('Kia', 2018, 'Седан', 'Механика', 'Бензин', 'Передний', 'Чёрный', '1.6 л, 123 л.с.'),
+    'RX 350':             ('Lexus', 2016, 'Кроссовер', 'Автомат', 'Бензин', 'Полный', 'Серый', '3.5 л, 300 л.с.'),
+    'Cobalt':             ('Chevrolet', 2022, 'Седан', 'Автомат', 'Бензин', 'Передний', 'Белый', '1.5 л, 106 л.с.'),
+    'Polo':               ('Volkswagen', 2020, 'Седан', 'Автомат', 'Бензин', 'Передний', 'Белый', '1.6 л, 110 л.с.'),
+    'Land Cruiser Prado': ('Toyota', 2015, 'Внедорожник', 'Автомат', 'Дизель', 'Полный', 'Серебристый', '2.8 л, 177 л.с.'),
+    'Prado':              ('Toyota', 2015, 'Внедорожник', 'Автомат', 'Дизель', 'Полный', 'Серебристый', '2.8 л, 177 л.с.'),
+    'Elantra':            ('Hyundai', 2019, 'Седан', 'Автомат', 'Бензин', 'Передний', 'Серый', '2.0 л, 150 л.с.'),
+}
+
+# Опубликованные объявления с фото: владелец, модель, цена, пробег, город, фото, просмотры
+CATALOG = [
+    ('Ерлан',   'Camry',              12400000,  78000, 'Алматы',    'img/camry.jpg',   214),
+    ('Ерлан',   'Tucson',             13900000,  41000, 'Астана',    'img/tucson.jpg',  143),
+    ('Айгерим', 'Rio',                 6300000, 112000, 'Шымкент',   'img/rio.jpg',     96),
+    ('Данияр',  'RX 350',             17500000, 134000, 'Алматы',    'img/lexus.jpg',   167),
+    ('Сергей',  'Cobalt',              6900000,  28000, 'Караганда', 'img/cobalt.jpg',  98),
+    ('Айгерим', 'Polo',                7400000,  65000, 'Астана',    'img/polo.jpg',    121),
+    ('Сергей',  'Land Cruiser Prado', 19800000, 187000, 'Актобе',    'img/prado.jpg',   305),
+    ('Данияр',  'Elantra',             8700000,  93000, 'Павлодар',  'img/elantra.jpg', 88),
+]
+# Объявления без фото: марка, модель, год, цена, пробег, город, кузов, коробка, топливо, привод
+CATALOG_EXTRA = [
+    ('Toyota', 'Corolla', 2018, 8200000, 96000, 'Астана', 'Седан', 'Вариатор', 'Бензин', 'Передний'),
+    ('Toyota', 'RAV4', 2020, 15600000, 52000, 'Алматы', 'Кроссовер', 'Автомат', 'Бензин', 'Полный'),
+    ('Kia', 'Sportage', 2019, 11300000, 88000, 'Шымкент', 'Кроссовер', 'Автомат', 'Бензин', 'Полный'),
+    ('Nissan', 'Qashqai', 2017, 8900000, 104000, 'Караганда', 'Кроссовер', 'Вариатор', 'Бензин', 'Передний'),
+    ('Mercedes-Benz', 'E 200', 2016, 14900000, 121000, 'Алматы', 'Седан', 'Автомат', 'Бензин', 'Задний'),
+    ('Kia', 'K5', 2021, 13200000, 39000, 'Астана', 'Седан', 'Автомат', 'Бензин', 'Передний'),
+    ('Hyundai', 'Accent', 2017, 5900000, 135000, 'Актобе', 'Седан', 'Механика', 'Бензин', 'Передний'),
+    ('Toyota', 'Highlander', 2018, 18700000, 98000, 'Атырау', 'Внедорожник', 'Автомат', 'Бензин', 'Полный'),
+    ('Volkswagen', 'Tiguan', 2017, 11900000, 115000, 'Костанай', 'Кроссовер', 'Робот', 'Бензин', 'Полный'),
+    ('Chevrolet', 'Nexia', 2021, 5400000, 47000, 'Шымкент', 'Седан', 'Механика', 'Бензин', 'Передний'),
+    ('Toyota', 'Yaris', 2019, 7100000, 58000, 'Алматы', 'Хэтчбек', 'Вариатор', 'Бензин', 'Передний'),
+    ('Kia', 'Picanto', 2020, 5600000, 41000, 'Астана', 'Хэтчбек', 'Автомат', 'Бензин', 'Передний'),
+]
+DESCRIPTION = 'Один владелец, обслуживание по регламенту, все чеки на руках. Не битая, не крашеная. Возможен осмотр на СТО.'
+
+SQL_EXTRA = """INSERT INTO listings (user_id, title, price_kzt, mileage_km, city, status, brand, model, year,
+                body_type, gearbox, fuel, drive, description, views_count, created_at, published_at)
+                VALUES (?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        datetime('now', 'localtime', ?), datetime('now', 'localtime', ?))"""
+SQL_PHOTO = """INSERT INTO listings (user_id, title, price_kzt, mileage_km, city, photo, status, brand, model,
+                year, body_type, gearbox, fuel, drive, color, engine, description, bargain, views_count,
+                created_at, published_at)
+                VALUES (?, ?, ?, ?, ?, ?, 'published', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                        datetime('now', 'localtime', ?), datetime('now', 'localtime', ?))"""
+SQL_SOLD = """INSERT INTO listings (user_id, title, price_kzt, mileage_km, city, status, brand, model, year,
+              body_type, gearbox, fuel, drive, description, published_at)
+              VALUES (?, 'Toyota RAV4, 2016', 10500000, 152000, 'Алматы', 'sold', 'Toyota', 'RAV4', 2016,
+              'Кроссовер', 'Автомат', 'Бензин', 'Полный', ?, datetime('now', 'localtime', '-20 days'))"""
+SQL_BACKFILL = """UPDATE listings SET brand = ?, model = ?, year = ?, body_type = ?, gearbox = ?, fuel = ?,
+                  drive = ?, color = ?, engine = ?, description = COALESCE(description, ?) WHERE id = ?"""
+
+
+def migrate(conn):
+    # Добавляет новые поля в старую базу и один раз заполняет каталог
+    have = {row['name'] for row in conn.execute('PRAGMA table_info(listings)')}
+    for name, sql_type in LISTING_COLUMNS.items():
+        if name not in have:
+            conn.execute(f'ALTER TABLE listings ADD COLUMN {name} {sql_type}')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_listings_brand ON listings (brand, model)')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_listings_price ON listings (price_kzt)')
+    if conn.execute('SELECT 1 FROM listings WHERE brand IS NOT NULL LIMIT 1').fetchone():
+        return   # каталог уже заполнен
+    # характеристики для уже существующих объявлений (по названию)
+    for row in conn.execute('SELECT id, title FROM listings').fetchall():
+        model = next((m for m in CARS if m in row['title']), None)
+        if model:
+            brand, year, body, gear, fuel, drive, color, engine = CARS[model]
+            conn.execute(SQL_BACKFILL, (brand, 'Land Cruiser Prado' if model == 'Prado' else model, year, body,
+                                        gear, fuel, drive, color, engine, DESCRIPTION, row['id']))
+    sellers = {row['name']: row['id'] for row in conn.execute("SELECT id, name FROM users WHERE role = 'seller'")}
+    owners = list(sellers.values())
+    # без фото — пораньше, с фото — посвежее (они первыми на главной)
+    for i, (brand, model, year, price, km, city, body, gear, fuel, drive) in enumerate(CATALOG_EXTRA):
+        when = f'-{10 + i} days'
+        conn.execute(SQL_EXTRA, (owners[i % len(owners)], f'{brand} {model}, {year}', price, km, city, brand, model,
+                                 year, body, gear, fuel, drive, DESCRIPTION, 20 + i * 7, when, when))
+    for i, (owner, model, price, km, city, photo, views) in enumerate(CATALOG):
+        brand, year, body, gear, fuel, drive, color, engine = CARS[model]
+        title = f'{brand} {model}, {year}'
+        if conn.execute("SELECT 1 FROM listings WHERE title = ? AND status = 'published'", (title,)).fetchone():
+            continue        # такое объявление уже опубликовано
+        when = f'-{i} hours'
+        conn.execute(SQL_PHOTO, (sellers.get(owner, owners[0]), title, price, km, city, photo,
+                                 brand, model, year, body, gear, fuel, drive, color, engine, DESCRIPTION, i % 2,
+                                 views, when, when))
+    # проданное объявление: по прямой ссылке видно «Продано», телефон скрыт
+    conn.execute(SQL_SOLD, (owners[0], DESCRIPTION))
+    print('Каталог заполнен тестовыми объявлениями')
+
+
+# Фото для объявлений без фото (файлы в папке img)
+MODEL_PHOTOS = {
+    'Corolla': 'img/corolla.jpg', 'Accent': 'img/accent.jpg', 'RAV4': 'img/rav4.jpg',
+    'Highlander': 'img/highlander.jpg', 'Sportage': 'img/sportage.jpg', 'Tiguan': 'img/tiguan.jpg',
+    'Qashqai': 'img/qashqai.jpg', 'E 200': 'img/e200.jpg', 'K5': 'img/k5.jpg', 'Nexia': 'img/nexia.jpg',
+}
+
+
+def assign_photos(conn):
+    # Проставляет фото тем объявлениям, у которых его ещё нет (если файл существует)
+    for model, file in MODEL_PHOTOS.items():
+        if (ROOT / file).exists():
+            conn.execute('UPDATE listings SET photo = ? WHERE model = ? AND photo IS NULL', (file, model))
+
+
 def init_db():
     """Создаёт таблицы из schema.sql и заполняет тестовые данные при первом запуске."""
     first_run = not DB_PATH.exists()
     with db() as conn:
         conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
         if not first_run:
+            migrate(conn)       # обновить старую базу до новой структуры
+            assign_photos(conn)
             return
         # Администратор (зарегистрироваться админом через сайт нельзя)
         users = [
@@ -98,7 +219,58 @@ def init_db():
             conn.execute('''INSERT INTO listings (user_id, title, price_kzt, mileage_km, city, photo, is_change, change_note)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
                          (ids[owner], title, price, km, city, photo, is_change, note))
+        migrate(conn)
+        assign_photos(conn)
     print('База данных создана:', DB_PATH)
+
+
+SORTS = {
+    'date': 'l.published_at DESC, l.id DESC',
+    'price_asc': 'l.price_kzt ASC',
+    'price_desc': 'l.price_kzt DESC',
+    'year': 'l.year DESC, l.published_at DESC',
+    'km': 'l.mileage_km ASC',
+}
+LIST_FIELDS = ('l.id, l.title, l.brand, l.model, l.year, l.price_kzt, l.mileage_km, l.city, l.photo, '
+               'l.body_type, l.gearbox, l.fuel, l.drive, l.published_at')
+
+
+def search_listings(conn, q):
+    # Поиск опубликованных объявлений: фильтры из ТЗ, сортировка, постраничная выдача
+    def one(name):
+        return (q.get(name) or [''])[0].strip()
+
+    def number(name):
+        value = ''.join(ch for ch in one(name) if ch.isdigit())
+        return int(value) if value else None
+
+    def many(name):        # несколько значений через запятую: body=Седан,Кроссовер
+        return [v for v in one(name).split(',') if v]
+
+    where, args = ["l.status = 'published'"], []
+    for col, name in (('l.brand', 'brand'), ('l.model', 'model'), ('l.city', 'city')):
+        if one(name):
+            where.append(f'{col} = ?')
+            args.append(one(name))
+    for col, name, op in (('l.price_kzt', 'price_from', '>='), ('l.price_kzt', 'price_to', '<='),
+                          ('l.year', 'year_from', '>='), ('l.year', 'year_to', '<='), ('l.mileage_km', 'km_to', '<=')):
+        if number(name) is not None:
+            where.append(f'{col} {op} ?')
+            args.append(number(name))
+    for col, name in (('l.body_type', 'body'), ('l.gearbox', 'gearbox'), ('l.fuel', 'fuel'), ('l.drive', 'drive')):
+        values = many(name)
+        if values:
+            where.append(f"{col} IN ({','.join('?' * len(values))})")
+            args.extend(values)
+    sql_where = ' AND '.join(where)
+    total = conn.execute(f'SELECT COUNT(*) FROM listings l WHERE {sql_where}', args).fetchone()[0]
+    per_page = min(max(number('per_page') or 9, 1), 24)
+    pages = max((total + per_page - 1) // per_page, 1)
+    page = min(max(number('page') or 1, 1), pages)
+    order = SORTS.get(one('sort'), SORTS['date'])
+    rows = conn.execute(f'SELECT {LIST_FIELDS} FROM listings l WHERE {sql_where} ORDER BY {order} LIMIT ? OFFSET ?',
+                        args + [per_page, (page - 1) * per_page]).fetchall()
+    return {'items': [dict(r) for r in rows], 'total': total, 'page': page, 'pages': pages}
 
 
 def public_user(row):
@@ -217,9 +389,93 @@ class Handler(BaseHTTPRequestHandler):
             if (method, path) == ('GET', '/api/me'):
                 return self.send_json({'user': public_user(user) if user else None})
 
+            # --- каталог: фильтры, сортировка, страницы ---
+            if (method, path) == ('GET', '/api/listings'):
+                return self.send_json(search_listings(conn, parse_qs(urlparse(self.path).query)))
+
+            # --- значения для фильтров (только то, что есть в опубликованных объявлениях) ---
+            if (method, path) == ('GET', '/api/filters'):
+                rows = conn.execute("SELECT DISTINCT brand, model FROM listings "
+                                    "WHERE status = 'published' AND brand IS NOT NULL ORDER BY brand, model").fetchall()
+                brands = {}
+                for r in rows:
+                    brands.setdefault(r['brand'], []).append(r['model'])
+
+                def distinct(col):
+                    return [r[0] for r in conn.execute(
+                        f"SELECT DISTINCT {col} FROM listings WHERE status = 'published' AND {col} IS NOT NULL ORDER BY {col}")]
+                return self.send_json({'brands': brands, 'cities': distinct('city'), 'body_types': distinct('body_type'),
+                                       'gearboxes': distinct('gearbox'), 'fuels': distinct('fuel'), 'drives': distinct('drive')})
+
+            # --- одно объявление и телефон продавца ---
+            if method == 'GET' and path.startswith('/api/listings/'):
+                parts = path.split('/')            # ['', 'api', 'listings', '<id>', ('phone')]
+                try:
+                    listing_id = int(parts[3])
+                except (IndexError, ValueError):
+                    return self.error('Неверный номер объявления')
+                row = conn.execute("SELECT l.*, u.name AS seller, u.phone AS seller_phone, u.created_at AS seller_since "
+                                   "FROM listings l JOIN users u ON u.id = l.user_id WHERE l.id = ?", (listing_id,)).fetchone()
+                # опубликованное и проданное видят все; остальное — только владелец и админ
+                visible = row is not None and (row['status'] in ('published', 'sold') or
+                                               (user is not None and (user['id'] == row['user_id'] or user['role'] == 'admin')))
+                if not visible:
+                    return self.error('Объявление не найдено или снято с публикации', 404)
+                if len(parts) > 4 and parts[4] == 'phone':
+                    # номер — только у активного объявления и если продавец разрешил его показ
+                    if row['status'] != 'published' or not row['show_phone']:
+                        return self.error('Номер недоступен', 403)
+                    return self.send_json({'phone': row['seller_phone']})
+                if row['status'] == 'published':
+                    conn.execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', (listing_id,))
+                item = {k: row[k] for k in row.keys() if k not in ('seller_phone', 'moderator_comment', 'change_note')}
+                item['phone_available'] = bool(row['status'] == 'published' and row['show_phone'])
+                item['is_favorite'] = bool(user and conn.execute(
+                    'SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?', (user['id'], listing_id)).fetchone())
+                similar = conn.execute(
+                    f"SELECT {LIST_FIELDS} FROM listings l WHERE l.status = 'published' AND l.id != ? "
+                    "AND (l.brand = ? OR l.body_type = ?) ORDER BY (l.brand = ?) DESC, l.published_at DESC LIMIT 4",
+                    (listing_id, row['brand'], row['body_type'], row['brand'])).fetchall()
+                return self.send_json({'listing': item, 'similar': [dict(r) for r in similar]})
+
             # дальше — только для вошедших
             if not user:
                 return self.error('Нужно войти', 401)
+
+            # --- избранное: добавить / убрать ---
+            if method == 'POST' and path.startswith('/api/favorites/'):
+                try:
+                    listing_id = int(path.rsplit('/', 1)[1])
+                except ValueError:
+                    return self.error('Неверный номер объявления')
+                if not conn.execute("SELECT 1 FROM listings WHERE id = ? AND status IN ('published', 'sold')",
+                                    (listing_id,)).fetchone():
+                    return self.error('Объявление не найдено', 404)
+                if conn.execute('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?',
+                                (user['id'], listing_id)).fetchone():
+                    conn.execute('DELETE FROM favorites WHERE user_id = ? AND listing_id = ?', (user['id'], listing_id))
+                    return self.send_json({'is_favorite': False})
+                conn.execute('INSERT INTO favorites (user_id, listing_id) VALUES (?, ?)', (user['id'], listing_id))
+                return self.send_json({'is_favorite': True})
+
+            # --- жалоба на объявление (не больше 5 в час) ---
+            if (method, path) == ('POST', '/api/complaints'):
+                reason = (data.get('reason') or '').strip()
+                try:
+                    listing_id = int(data.get('listing_id'))
+                except (TypeError, ValueError):
+                    return self.error('Неверный номер объявления')
+                if not reason:
+                    return self.error('Выберите причину жалобы')
+                if not conn.execute('SELECT 1 FROM listings WHERE id = ?', (listing_id,)).fetchone():
+                    return self.error('Объявление не найдено', 404)
+                recent = conn.execute("SELECT COUNT(*) FROM complaints WHERE user_id = ? "
+                                      "AND created_at > datetime('now', 'localtime', '-1 hour')", (user['id'],)).fetchone()[0]
+                if recent >= 5:
+                    return self.error('Слишком много жалоб, попробуйте позже', 429)
+                conn.execute('INSERT INTO complaints (listing_id, user_id, reason, comment) VALUES (?, ?, ?, ?)',
+                             (listing_id, user['id'], reason[:100], (data.get('comment') or '').strip()[:1000] or None))
+                return self.send_json({'ok': True}, 201)
 
             # --- смена роли покупатель ↔ продавец ---
             if (method, path) == ('POST', '/api/role'):

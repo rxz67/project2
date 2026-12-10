@@ -14,7 +14,7 @@
   <header class="header">
     <div class="wrap">
       <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
-      <nav class="nav"><a href="index.html">Главная</a><a href="#">Каталог</a></nav>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html">Каталог</a></nav>
       <div class="header__actions"></div>
     </div>
   </header>
@@ -108,8 +108,8 @@
 </div>
 <script src="js/auth.js"></script>
 <script>
-  const user = requireRole('seller');
-  if (user) {
+  requireRole('seller').then(user => {
+    if (!user) return;
     fillUser(user);
     // вкладки фильтруют объявления по статусу
     document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
@@ -117,7 +117,7 @@
       const f = tab.dataset.filter.split(' ');
       document.querySelectorAll('.my-ad').forEach(ad => ad.hidden = f[0] !== 'all' && !f.includes(ad.dataset.status));
     }));
-  }
+  });
 </script>
 </body>
 </html>

@@ -88,8 +88,8 @@
   const msg = document.getElementById('msg');
   const show = (text, ok) => { msg.textContent = text; msg.className = 'form-msg ' + (ok ? 'is-ok' : 'is-error'); };
 
-  const current = getCurrentUser();
-  if (current) location.replace(ROLES[current.role].page);
+  // если уже вошли — сразу в свой кабинет
+  getCurrentUser().then(current => { if (current) location.replace(ROLES[current.role].page); });
 //Вход и регистрация
   document.querySelectorAll('.switch__btn').forEach(btn => btn.addEventListener('click', () => {
     document.querySelectorAll('.switch__btn').forEach(b => b.classList.toggle('is-active', b === btn));
@@ -134,7 +134,10 @@
     try {
       const user = await login(f.get('login'), f.get('password'));
       show('Добро пожаловать, ' + user.name + '!', true);
-      setTimeout(() => location.href = ROLES[user.role].page, 500);
+      // вернуть туда, откуда пришли (например, со страницы объявления)
+      const next = new URLSearchParams(location.search).get('next');
+      const safeNext = next && /^[a-z0-9_-]+\.html(\?[\w=&%-]*)?$/i.test(next) ? next : null;
+      setTimeout(() => location.href = safeNext || ROLES[user.role].page, 500);
     } catch (err) { show(err.message); }
   });
 </script>

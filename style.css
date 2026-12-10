@@ -315,3 +315,96 @@ button, input, select { font: inherit; }
 /* --- Переключение роли в меню профиля --- */
 .profile__switch { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; font-size: 15px; font-weight: 600; color: var(--accent); text-align: left; cursor: pointer; }
 .profile__switch:hover { background: var(--input); }
+
+/* --- Кабинет администратора: очередь и карточка проверки --- */
+.admin__brand .logo__text:hover { color: var(--accent); }
+.queue-car { display: flex; align-items: center; gap: 12px; }
+.queue-car img { width: 72px; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; flex: 0 0 auto; }
+.queue-empty { margin: 0; padding: 32px 16px; text-align: center; color: var(--muted); }
+.review[hidden] { display: none; }
+.review__photo { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
+.review__info { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.review__info div { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: var(--radius-sm); background: var(--input); }
+.review__info span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.review__info b { font-size: 14px; }
+.review__changes:empty { display: none; }
+
+/* =====================================================================
+   Каталог
+   ===================================================================== */
+.nav a.is-current { color: var(--accent); }
+.catalog { padding-top: 36px; padding-bottom: 64px; display: flex; flex-direction: column; gap: 24px; }
+.catalog__top { display: flex; flex-direction: column; gap: 10px; }
+.breadcrumbs { font-size: 13px; color: var(--muted); }
+.breadcrumbs span { color: var(--text); }
+.catalog__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.catalog__title h1 { font-size: 40px; font-weight: 800; text-transform: uppercase; }
+.catalog__layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.catalog__side { flex: 1 1 280px; max-width: 100%; }
+.catalog__main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px; }
+.filters { padding: 22px; display: flex; flex-direction: column; gap: 16px; }
+.filters h2 { font-size: 17px; font-weight: 700; }
+.field__row { display: flex; gap: 8px; }
+.field select:disabled { opacity: .5; }
+.filters__buttons { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-2); background: #11151C; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 500; text-transform: none; letter-spacing: 0; cursor: pointer; }
+.chip:hover { border-color: var(--accent); }
+.chip.is-on { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.catalog__toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.sort { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); margin-left: auto; }
+.sort select { min-height: 44px; padding: 0 12px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--input); color: var(--text); font: inherit; font-size: 15px; }
+.cars[aria-busy="true"] { opacity: .5; }
+.empty { padding: 48px 24px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.empty[hidden] { display: none; }
+.empty h2 { font-size: 20px; }
+.empty p { margin: 0; }
+.pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 10px; }
+.pagination:empty { display: none; }
+.pagination button { min-width: 46px; height: 46px; border-radius: var(--radius-sm); border: 1px solid var(--border-2); background: transparent; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.pagination button:hover:not([disabled]) { border-color: var(--accent); color: var(--accent); }
+.pagination button.is-active { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.pagination button[disabled] { opacity: .35; cursor: default; }
+
+/* =====================================================================
+   Страница объявления
+   ===================================================================== */
+.ad { padding-top: 28px; padding-bottom: 64px; display: flex; flex-direction: column; gap: 22px; }
+.ad__back { align-self: flex-start; font-size: 14px; font-weight: 600; }
+.ad__layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; }
+.ad__layout[hidden] { display: none; }
+.ad__main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.ad__aside { flex: 1 1 360px; max-width: 100%; display: flex; flex-direction: column; gap: 16px; }
+.ad__gallery { padding: 14px; }
+.ad__photo { position: relative; aspect-ratio: 3 / 2; border-radius: 14px; overflow: hidden; background: var(--surface-2); display: flex; align-items: center; justify-content: center; color: #4A5466; }
+.ad__photo img { width: 100%; height: 100%; object-fit: cover; }
+.ad__photo svg { width: 60%; }
+.ad__sold { position: absolute; left: 16px; top: 16px; padding: 8px 14px; border-radius: 10px; background: var(--accent); color: var(--bg); font-weight: 800; font-size: 15px; }
+.ad__block { padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.ad__block h2 { font-size: 19px; font-weight: 700; }
+.ad__specs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.ad__spec { display: flex; flex-direction: column; gap: 4px; padding: 14px; border-radius: var(--radius-sm); background: var(--input); border: 1px solid #222833; }
+.ad__spec span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.ad__spec strong { font-size: 15px; }
+.ad__text { margin: 0; font-size: 15px; line-height: 1.65; color: #C9CFD8; white-space: pre-line; }
+.ad__meta { font-size: 13px; }
+.ad__offer { padding: 26px; display: flex; flex-direction: column; gap: 16px; border-color: var(--border-2); }
+.ad__tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.ad__tag-sold { background: var(--accent); color: var(--bg); font-weight: 700; }
+.ad__offer h1 { font-size: 26px; font-weight: 700; line-height: 1.2; }
+.ad__price { font-family: var(--font-head); font-size: 34px; font-weight: 800; color: var(--accent); }
+.ad__seller { display: flex; align-items: center; gap: 12px; padding: 16px; border-radius: 14px; background: var(--input); border: 1px solid #222833; }
+.ad__seller div { display: flex; flex-direction: column; gap: 2px; }
+.ad__seller .muted { font-size: 13px; }
+.ad__call { width: 100%; min-height: 52px; font-size: 16px; }
+.ad__note { margin: 0; padding: 14px; border-radius: var(--radius-sm); background: var(--input); color: var(--muted); font-size: 14px; }
+.ad__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.ad__actions > * { flex: 1 1 140px; }
+.ad__actions .is-on { border-color: var(--accent); color: var(--accent); }
+.ad__complaint { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; border-top: 1px solid var(--border); }
+.ad__complaint[hidden] { display: none; }
+.ad__safe { padding: 20px; border-radius: var(--radius); border: 1px dashed #3A4A12; background: #12170A; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 1.5; color: #C9CFD8; }
+.ad__safe strong { color: var(--accent); }
+.ad__similar { display: flex; flex-direction: column; gap: 18px; padding-top: 12px; }
+.ad__similar[hidden] { display: none; }
+.ad__similar h2 { font-size: 24px; font-weight: 700; }
