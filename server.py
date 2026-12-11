@@ -487,6 +487,23 @@ class Handler(BaseHTTPRequestHandler):
             if (method, path) == ('GET', '/api/me'):
                 return self.send_json({'user': public_user(user) if user else None})
 
+            # --- мои объявления продавца: все статусы, только свои ---
+            if (method, path) == ('GET', '/api/my/listings'):
+                if not user:
+                    return self.error('Войдите в аккаунт', 401)
+                if user['role'] != 'seller':
+                    return self.error('Кабинет продавца доступен только продавцу', 403)
+                rows = conn.execute(
+                    """SELECT id, title, brand, model, year, price_kzt, city, status, moderator_comment,
+                              views_count, photo, created_at, published_at
+                       FROM listings WHERE user_id = ? ORDER BY created_at DESC, id DESC""", (user['id'],)).fetchall()
+                items = [dict(r) for r in rows]
+                counts = {'all': len(items)}
+                for it in items:
+                    counts[it['status']] = counts.get(it['status'], 0) + 1
+                return self.send_json({'items': items, 'counts': counts,
+                                       'views': sum(it['views_count'] or 0 for it in items)})
+
             # --- каталог: фильтры, сортировка, страницы ---
             if (method, path) == ('GET', '/api/listings'):
                 return self.send_json(search_listings(conn, parse_qs(urlparse(self.path).query)))

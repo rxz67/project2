@@ -471,3 +471,10 @@ button, input, select { font: inherit; }
 .newad__slot--main { border-color: var(--accent); }
 .newad__slot-num { position: absolute; left: 10px; bottom: 8px; color: var(--muted); font-size: 12px; font-weight: 600; }
 .newad__step .check .muted { font-size: 13px; }
+
+/* Кабинет продавца: черновик и замечание модератора */
+.status--draft { background: var(--input); color: var(--muted); }
+.my-ad__note { margin-top: 4px; padding: 10px 12px; border-radius: var(--radius-sm); background: #3A2810; color: #FFC27A; font-size: 13px; line-height: 1.45; }
+.my-ad[data-status="blocked"] .my-ad__note { background: #3D1717; color: #FF9C9C; }
+.my-ad__actions a.btn-line { text-decoration: none; display: inline-flex; align-items: center; }
+.my-ad__nophoto { display: flex; align-items: center; justify-content: center; background: var(--input); color: var(--muted); font-size: 12px; }

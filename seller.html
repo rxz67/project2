@@ -29,8 +29,8 @@
       <a href="#">Избранное</a>
       <!-- Статистика продавца -->
       <div class="side-stats">
-        <div><span>Просмотры</span><b>479</b></div>
-        <div><span>В избранном</span><b class="accent">102</b></div>
+        <div><span>Просмотры</span><b id="stat-views">—</b></div>
+        <div><span>Опубликовано</span><b class="accent" id="stat-published">—</b></div>
       </div>
       <div class="promo-box">
         <strong>Сейчас только покупаете?</strong>
@@ -45,63 +45,14 @@
         <a href="new-ad.html" class="btn btn-sm">+ Подать объявление</a>
       </div>
 
-      <div class="tabs">
-        <button class="tab is-active" type="button" data-filter="all">Все · 5</button>
-        <button class="tab" type="button" data-filter="published">Опубликованы · 3</button>
-        <button class="tab" type="button" data-filter="moderation">На модерации · 1</button>
-        <button class="tab" type="button" data-filter="sold">Продано · 1</button>
-      </div>
+      <div class="tabs" id="tabs" hidden></div>
 
-      <div class="my-ads">
-        <article class="card my-ad" data-status="published">
-          <img class="my-ad__photo" src="img/camry.jpg" alt="Toyota Camry 2019">
-          <div class="my-ad__info">
-            <div class="my-ad__title">Toyota Camry, 2019 <span class="status status--published">Опубликовано</span></div>
-            <div class="my-ad__price">12 400 000 ₸</div>
-            <div class="muted">№ 104 582 · Алматы · 214 просмотров</div>
-          </div>
-          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
-        </article>
+      <div class="my-ads" id="my-ads"><p class="muted">Загрузка…</p></div>
 
-        <article class="card my-ad" data-status="moderation">
-          <img class="my-ad__photo" src="img/tucson.jpg" alt="Hyundai Tucson 2021">
-          <div class="my-ad__info">
-            <div class="my-ad__title">Hyundai Tucson, 2021 <span class="status status--moderation">На модерации</span></div>
-            <div class="my-ad__price">13 900 000 ₸</div>
-            <div class="muted">№ 104 731 · отправлено 8 декабря</div>
-          </div>
-          <div class="my-ad__actions"><button class="btn-line" type="button">Снять с проверки</button></div>
-        </article>
-
-        <article class="card my-ad" data-status="published">
-          <img class="my-ad__photo" src="img/lexus.jpg" alt="Lexus RX 350 2016">
-          <div class="my-ad__info">
-            <div class="my-ad__title">Lexus RX 350, 2016 <span class="status status--published">Опубликовано</span></div>
-            <div class="my-ad__price">17 500 000 ₸</div>
-            <div class="muted">№ 104 455 · Алматы · 167 просмотров</div>
-          </div>
-          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
-        </article>
-
-        <article class="card my-ad" data-status="sold">
-          <img class="my-ad__photo" src="img/rio.jpg" alt="Kia Rio 2018">
-          <div class="my-ad__info">
-            <div class="my-ad__title">Kia Rio, 2018 <span class="status status--sold">Продано</span></div>
-            <div class="my-ad__price">6 300 000 ₸</div>
-            <div class="muted">№ 101 120 · продано 28 ноября</div>
-          </div>
-          <div class="my-ad__actions"><button class="btn-line" type="button">Открыть</button></div>
-        </article>
-
-        <article class="card my-ad" data-status="published">
-          <img class="my-ad__photo" src="img/cobalt.jpg" alt="Chevrolet Cobalt 2022">
-          <div class="my-ad__info">
-            <div class="my-ad__title">Chevrolet Cobalt, 2022 <span class="status status--published">Опубликовано</span></div>
-            <div class="my-ad__price">6 900 000 ₸</div>
-            <div class="muted">№ 103 004 · Караганда · 98 просмотров</div>
-          </div>
-          <div class="my-ad__actions"><button class="btn-line" type="button">Редактировать</button><button class="btn-line" type="button">Снять</button><button class="btn-line" type="button">Продано</button></div>
-        </article>
+      <div class="card empty" id="empty" hidden>
+        <h2>Пока нет объявлений</h2>
+        <p class="muted">Подайте первое объявление, и модератор проверит его в течение дня.</p>
+        <a href="new-ad.html" class="btn">Подать объявление</a>
       </div>
     </section>
   </main>
@@ -109,16 +60,81 @@
 </div>
 <script src="js/auth.js"></script>
 <script>
-  requireRole('seller').then(user => {
+  const STATUS = {
+    draft: ['Черновик', 'status--draft'],
+    moderation: ['На модерации', 'status--moderation'],
+    published: ['Опубликовано', 'status--published'],
+    needs_fix: ['Требует исправлений', 'status--fix'],
+    sold: ['Продано', 'status--sold'],
+    blocked: ['Заблокировано', 'status--blocked'],
+  };
+  const TABS = [['all', 'Все'], ['published', 'Опубликованы'], ['moderation', 'На модерации'],
+    ['needs_fix', 'Исправить'], ['draft', 'Черновики'], ['sold', 'Продано'], ['blocked', 'Заблокированы']];
+  const money = n => Number(n).toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₸';
+  let items = [], current = 'all';
+
+  requireRole('seller').then(async user => {
     if (!user) return;
     fillUser(user);
-    // вкладки фильтруют объявления по статусу
-    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
-      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('is-active', t === tab));
-      const f = tab.dataset.filter.split(' ');
-      document.querySelectorAll('.my-ad').forEach(ad => ad.hidden = f[0] !== 'all' && !f.includes(ad.dataset.status));
-    }));
+    try {
+      const data = await api('my/listings');
+      items = data.items;
+      $stats(data);
+      renderTabs(data.counts);
+      renderList();
+    } catch (e) {
+      $('my-ads').innerHTML = `<p class="form-msg is-error">${esc(e.message)}</p>`;
+    }
   });
+
+  function $(id) { return document.getElementById(id); }
+  function $stats(data) {
+    $('stat-views').textContent = data.views.toLocaleString('ru-RU').replace(/\s/g, ' ');
+    $('stat-published').textContent = data.counts.published || 0;
+  }
+
+  function renderTabs(counts) {
+    $('tabs').innerHTML = TABS.map(([key, label]) => {
+      const n = counts[key] || 0;
+      if (key !== 'all' && !n) return '';
+      return `<button class="tab${key === current ? ' is-active' : ''}" type="button" data-filter="${key}">${label} · ${n}</button>`;
+    }).join('');
+    $('tabs').hidden = !items.length;
+    $('tabs').onclick = e => {
+      const tab = e.target.closest('.tab');
+      if (!tab) return;
+      current = tab.dataset.filter;
+      $('tabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('is-active', t === tab));
+      renderList();
+    };
+  }
+
+  function renderList() {
+    const shown = current === 'all' ? items : items.filter(it => it.status === current);
+    $('empty').hidden = items.length > 0;
+    $('my-ads').hidden = !items.length;
+    $('my-ads').innerHTML = shown.map(card).join('');
+  }
+
+  function card(it) {
+    const [label, cls] = STATUS[it.status] || [it.status, ''];
+    const date = d => d.slice(0, 10).split('-').reverse().join('.');
+    const when = it.status === 'published' && it.published_at ? 'опубликовано ' + date(it.published_at)
+      : 'создано ' + date(it.created_at);
+    const note = (it.status === 'needs_fix' || it.status === 'blocked') && it.moderator_comment
+      ? `<div class="my-ad__note"><strong>${it.status === 'blocked' ? 'Причина блокировки' : 'Что исправить'}:</strong> ${esc(it.moderator_comment)}</div>` : '';
+    return `
+      <article class="card my-ad" data-status="${esc(it.status)}">
+        ${it.photo ? `<img class="my-ad__photo" src="${esc(it.photo)}" alt="${esc(it.title)}">` : '<div class="my-ad__photo my-ad__nophoto">Нет фото</div>'}
+        <div class="my-ad__info">
+          <div class="my-ad__title">${esc(it.title)} <span class="status ${cls}">${label}</span></div>
+          <div class="my-ad__price">${money(it.price_kzt)}</div>
+          <div class="muted">№ ${it.id} · ${esc(it.city)} · ${it.views_count} просмотров · ${when}</div>
+          ${note}
+        </div>
+        <div class="my-ad__actions"><a class="btn-line" href="listing.html?id=${it.id}">Открыть</a></div>
+      </article>`;
+  }
 </script>
 </body>
 </html>
