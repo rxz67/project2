@@ -1,7 +1,3 @@
-/* =====================================================================
-   Форвард Авто — подать объявление
-   Форма → POST /api/listings → объявление в очереди модерации (или черновик)
-   ===================================================================== */
 
 const $ = id => document.getElementById(id);
 const form = $('ad-form');
@@ -16,6 +12,9 @@ const CHOICES = {
 };
 let photos = [];        // фото в виде data:image/jpeg;base64,...
 let brands = {};        // марка → модели (подсказки из каталога)
+const editId = new URLSearchParams(location.search).get('id');   // new-ad.html?id=5 — редактирование
+let editing = null;     // объявление, которое редактируем
+let priceOnly = false;  // опубликованное: меняем только цену и город
 
 function showOnly(id) {
   ['loading', 'need-seller', 'is-admin', 'done', 'form-box'].forEach(x => { $(x).hidden = x !== id; });
@@ -31,7 +30,7 @@ function showMsg(text, ok) {
   let user;
   try { user = await getCurrentUser(); } catch (e) { user = null; }
   if (!user) {                                   // гость → вход, потом обратно сюда
-    location.replace('login.html?next=new-ad.html');
+    location.replace('login.html?next=' + encodeURIComponent('new-ad.html' + location.search));
     return;
   }
   if (user.role === 'admin') return showOnly('is-admin');
@@ -40,7 +39,65 @@ function showMsg(text, ok) {
   $('c-phone').value = user.phone || '';
   showOnly('form-box');
   loadHints();
+  if (editId) loadForEdit(user);
 })();
+
+// ---------- Редактирование ----------
+async function loadForEdit(user) {
+  showOnly('loading');
+  let l;
+  try { ({ listing: l } = await api('listings/' + encodeURIComponent(editId))); } catch (e) { l = null; }
+  if (!l || l.user_id !== user.id) {
+    $('loading').innerHTML = '<h2>Объявление не найдено</h2><p class="muted">Редактировать можно только свои объявления.</p><a href="seller.html" class="btn">В личный кабинет</a>';
+    return;
+  }
+  if (!['draft', 'needs_fix', 'withdrawn', 'published'].includes(l.status)) {
+    $('loading').innerHTML = '<h2>Сейчас это объявление нельзя редактировать</h2><p class="muted">Объявление на проверке, продано или заблокировано.</p><a href="seller.html" class="btn">В личный кабинет</a>';
+    return;
+  }
+  editing = l;
+  document.title = 'Редактирование — Форвард Авто';
+  const set = (name, value) => { if (value !== null && value !== undefined) form[name].value = value; };
+  ['brand', 'model', 'generation', 'trim_level', 'vin', 'description', 'city'].forEach(n => set(n, l[n]));
+  set('year', l.year);
+  ['body_type', 'gearbox', 'fuel', 'drive'].forEach(n => set(n, l[n]));
+  if (l.color && ![...form.color.options].some(o => o.value === l.color)) form.color.insertAdjacentHTML('beforeend', `<option>${esc(l.color)}</option>`);
+  set('color', l.color);
+  const fmt = n => Number(n).toLocaleString('ru-RU').replace(/\s/g, ' ');
+  form.mileage_km.value = fmt(l.mileage_km);
+  form.price_kzt.value = fmt(l.price_kzt);
+  const engine = l.engine || '';                      // «2,5 л, 181 л.с.» → 2,5 и 181
+  form.volume.value = (engine.match(/([\d,.]+)\s*л(?!\.)/) || [])[1] || '';
+  form.power.value = (engine.match(/(\d+)\s*л\.с\./) || [])[1] || '';
+  form.bargain.checked = !!l.bargain;
+  form.show_phone.checked = !!l.show_phone;
+  form.show_vin.checked = !!l.show_vin;
+  form.description.dispatchEvent(new Event('input'));
+  photos = [...(l.photos || [])];
+  renderPhotos();
+
+  const note = $('edit-note');
+  if (l.status === 'published') {
+    priceOnly = true;
+    $('form-title').textContent = 'Цена и город';
+    note.textContent = 'Объявление опубликовано: цена и город обновятся в каталоге сразу. Чтобы изменить характеристики, описание или фото, снимите объявление с публикации — после правки оно уйдёт на повторную проверку.';
+    document.querySelectorAll('.newad__step').forEach(step => { step.hidden = step.dataset.step !== 'price'; });
+    form.bargain.closest('.check').hidden = true;
+    form.description.closest('.field').hidden = true;
+    $('desc-count').hidden = true;
+    document.querySelector('.newad__aside').hidden = true;
+    $('send-btn').textContent = 'Сохранить';
+    $('draft-btn').hidden = true;
+  } else {
+    $('form-title').textContent = 'Редактирование';
+    note.textContent = l.status === 'needs_fix' && l.moderator_comment
+      ? 'Модератор вернул объявление. Что исправить: ' + l.moderator_comment
+      : 'После отправки объявление снова пройдёт проверку модератора.';
+  }
+  note.hidden = false;
+  showOnly('form-box');
+  updateProgress();
+}
 
 // Покупатель → продавец, и остаёмся на этой странице
 $('to-seller').addEventListener('click', async () => {
@@ -215,20 +272,28 @@ const PROBLEM_TEXT = {
 
 async function send(draft) {
   document.querySelectorAll('.newad__step.is-error').forEach(s => s.classList.remove('is-error'));
-  const problem = firstProblem(draft);
+  const problem = priceOnly ? (form.price_kzt.value && form.city.value ? null : 'price') : firstProblem(draft);
   if (problem) {
     const step = document.querySelector(`.newad__step[data-step="${problem}"]`);
     step.classList.add('is-error');
     step.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return showMsg(PROBLEM_TEXT[problem]);
+    return showMsg(priceOnly ? 'Укажите цену и город' : PROBLEM_TEXT[problem]);
   }
   const buttons = [$('send-btn'), $('draft-btn')];
   buttons.forEach(b => { b.disabled = true; });
   showMsg(draft ? 'Сохраняем черновик…' : 'Отправляем…', true);
   try {
-    const res = await api('listings', { ...collect(), draft });
+    const body = priceOnly ? { price_kzt: form.price_kzt.value.replace(/\D/g, ''), city: form.city.value } : { ...collect(), draft };
+    const res = await api(editing ? 'listings/' + editing.id : 'listings', body);
     $('done-link').href = 'listing.html?id=' + res.id;
-    if (draft) {
+    document.querySelector('#done .btn-o[href="new-ad.html"]').hidden = !!editing;
+    if (priceOnly) {
+      $('done-title').textContent = 'Цена и город обновлены';
+      $('done-text').textContent = 'Изменения уже видны в каталоге.';
+    } else if (editing && !draft) {
+      $('done-title').textContent = 'Объявление отправлено на повторную проверку';
+      $('done-text').textContent = 'Модератор проверит изменения. Статус видно в личном кабинете.';
+    } else if (draft) {
       $('done-title').textContent = 'Черновик сохранён';
       $('done-text').textContent = 'Его видите только вы — объявление не попадёт в каталог и к модератору.';
     }

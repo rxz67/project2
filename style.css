@@ -478,3 +478,31 @@ button, input, select { font: inherit; }
 .my-ad[data-status="blocked"] .my-ad__note { background: #3D1717; color: #FF9C9C; }
 .my-ad__actions a.btn-line { text-decoration: none; display: inline-flex; align-items: center; }
 .my-ad__nophoto { display: flex; align-items: center; justify-content: center; background: var(--input); color: var(--muted); font-size: 12px; }
+
+.btn-line--accent { border-color: var(--accent); color: var(--accent); }
+.my-ad__msg:empty { display: none; }
+.my-ad__msg { margin: 0; }
+.newad [hidden] { display: none !important; }
+.fav__nophoto { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-height: 140px; background: var(--input); color: var(--muted); font-size: 13px; }
+#complaints a { color: inherit; }
+#complaints a:hover { color: var(--accent); }
+
+/* Админка: разделы в разработке */
+.admin__soon { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: var(--radius-sm); font-size: 15px; font-weight: 600; color: var(--muted); cursor: default; }
+.admin__soon em { font-style: normal; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--input); color: var(--muted); }
+
+/* Правила площадки */
+.rules { padding-top: 28px; padding-bottom: 64px; display: flex; flex-direction: column; gap: 20px; max-width: 900px; }
+.rules__toc { padding: 16px 20px; display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.rules__toc a { color: var(--accent); font-weight: 600; font-size: 14px; }
+.rules__block { padding: 26px; display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 20px; }
+.rules__block h2 { margin: 0; font-size: 20px; }
+.rules__block p, .rules__block li { color: var(--text-2); line-height: 1.6; font-size: 15px; margin: 0; }
+.rules__block ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; }
+.profile__soon { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; font-size: 15px; font-weight: 600; color: var(--muted); cursor: default; }
+.profile__soon em { font-style: normal; font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--input); }
+/* Избранное: одинаковая высота фото и кнопка внизу у всех карточек */
+.fav__photo { overflow: hidden; min-height: 0; }
+.fav__photo img, .fav__photo .fav__nophoto { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; object-fit: cover; }
+.fav__body { flex: 1; }
+.fav__body .btn-line { margin-top: auto; }

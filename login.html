@@ -40,7 +40,7 @@
         <label class="field">Пароль<input type="password" name="password" required autocomplete="current-password"></label>
         <div class="auth__row">
           <label class="check"><input type="checkbox" checked> Запомнить меня</label>
-          <a href="#" class="link-accent">Забыли пароль?</a>
+          <a href="rules.html#support" class="link-accent">Забыли пароль?</a>
         </div>
         <button class="btn" type="submit">Войти</button>
       </form>
@@ -72,7 +72,7 @@
           <label class="field">Повтор пароля<input type="password" name="password2" required autocomplete="new-password"></label>
         </div>
         <div class="strength" id="strength"><span></span><span></span><span></span><span></span><em>Минимум 8 символов</em></div>
-        <label class="check check--top"><input type="checkbox" required> <span>Принимаю <a href="#" class="link-accent">условия использования</a> и <a href="#" class="link-accent">политику конфиденциальности</a></span></label>
+        <label class="check check--top"><input type="checkbox" required> <span>Принимаю <a href="rules.html#terms" class="link-accent" target="_blank">условия использования</a> и <a href="rules.html#privacy" class="link-accent" target="_blank">политику конфиденциальности</a></span></label>
         <button class="btn" type="submit" id="reg-btn">Зарегистрироваться как продавец</button>
       </form>
 
@@ -134,7 +134,7 @@
     try {
       const user = await login(f.get('login'), f.get('password'));
       show('Добро пожаловать, ' + user.name + '!', true);
-      // вернуть туда, откуда пришли (например, со страницы объявления)
+      //Возвращение на страницу назад
       const next = new URLSearchParams(location.search).get('next');
       const safeNext = next && /^[a-z0-9_-]+\.html(\?[\w=&%-]*)?$/i.test(next) ? next : null;
       setTimeout(() => location.href = safeNext || ROLES[user.role].page, 500);

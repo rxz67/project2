@@ -1,7 +1,3 @@
-/* =====================================================================
-   Форвард Авто — страница объявления
-   listing.html?id=5 → данные из базы через /api/listings/5
-   ===================================================================== */
 
 const id = parseInt(new URLSearchParams(location.search).get('id'), 10);
 const $ = sel => document.getElementById(sel);

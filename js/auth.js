@@ -25,10 +25,9 @@ async function api(path, data) {
   return json;
 }
 
-// Защита от HTML в именах (данные приходят из общей базы)
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Текущий пользователь (один запрос на страницу)
+// Текущий пользователь
 let currentUserPromise = null;
 function getCurrentUser() {
   if (!currentUserPromise) currentUserPromise = api('me').then(r => r.user).catch(() => null);
@@ -51,15 +50,13 @@ async function logout() {
   location.href = 'index.html';
 }
 
-// Доступ к странице только для нужной роли (сервер тоже проверяет роль)
+// Доступ к странице
 async function requireRole(...allowed) {
   const user = await getCurrentUser();
   if (!user) { location.replace('login.html'); return null; }
   if (!allowed.includes(user.role)) { location.replace(ROLES[user.role].page); return null; }
   return user;
 }
-
-// Смена роли покупатель ↔ продавец
 async function switchRole(newRole) {
   try {
     const { user } = await api('role', { role: newRole });
@@ -69,7 +66,7 @@ async function switchRole(newRole) {
 function becomeSeller() { switchRole('seller'); }   // покупатель → продавец
 function becomeBuyer()  { switchRole('buyer'); }    // продавец → покупатель
 
-// Шапка: роль, имя и меню профиля
+// Шапка
 async function renderHeader() {
   const box = document.querySelector('.header__actions');
   if (!box) return;
@@ -87,15 +84,15 @@ async function renderHeader() {
       <div class="profile__menu" role="menu" hidden>
         <div class="profile__info"><strong>${esc(user.name)}</strong><span>${esc(user.phone || user.email)}</span></div>
         <a href="${role.page}" role="menuitem">Личный кабинет</a>
-        <a href="#" role="menuitem">Уведомления <span class="counter">2</span></a>
-        <a href="#" role="menuitem">Профиль и пароль</a>
+        ${user.role !== 'admin' ? '<a href="buyer.html" role="menuitem">Избранное</a>' : ''}
+        <span class="profile__soon" role="menuitem" aria-disabled="true">Уведомления <em>скоро</em></span>
         ${user.role === 'seller' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeBuyer()">Режим покупателя</button>' : ''}
         ${user.role === 'buyer' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeSeller()">Режим продавца</button>' : ''}
         <button type="button" role="menuitem" class="profile__logout" onclick="logout()">Выйти</button>
       </div>
     </div>`;
 
-  // открыть / закрыть меню профиля
+
   const btn = box.querySelector('.profile__btn');
   const menu = box.querySelector('.profile__menu');
   const setOpen = open => { menu.hidden = !open; btn.setAttribute('aria-expanded', open); };

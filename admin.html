@@ -20,11 +20,11 @@
     </div>
     <a href="#moderation" class="is-active">Модерация <span class="counter counter--dark" id="queue-count-side">0</span></a>
     <a href="#log">Журнал действий</a>
-    <a href="#">Жалобы <span class="counter">3</span></a>
-    <a href="#">Пользователи</a>
-    <a href="#">Справочники</a>
+    <span class="admin__soon" title="Раздел в разработке">Жалобы <em>скоро</em></span>
+    <span class="admin__soon" title="Раздел в разработке">Пользователи <em>скоро</em></span>
+    <span class="admin__soon" title="Раздел в разработке">Справочники <em>скоро</em></span>
     <a href="index.html">На сайт</a>
-    <a href="#" data-logout>Выйти</a>
+    <a href="login.html" data-logout>Выйти</a>
     <div class="admin__me"><span class="avatar" data-user-avatar></span><span data-user-email></span></div>
   </nav>
 
@@ -82,7 +82,7 @@
       </section>
     </div>
 
-    <!-- Журнал действий (требование ТЗ: дата, администратор, объект, причина) -->
+    <!--Журнал действий-->
     <section class="card panel" id="log">
       <h2>Журнал действий</h2>
       <div class="table-box" style="flex:none">
@@ -97,7 +97,7 @@
 </div>
 <script src="js/auth.js"></script>
 <script>
-  // Все данные — из базы на сервере (server.py → database/avtomarket.db)
+//Общие данные
   const ACTIONS = { publish: 'Опубликовано', return: 'Возвращено', block: 'Заблокировано' };
   const STATUS_CLASS = { publish: 'status--published', return: 'status--fix', block: 'status--blocked' };
   const money = n => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
@@ -138,8 +138,7 @@
       <td class="muted">${esc([r.reason, r.comment].filter(Boolean).join('. ') || '—')}</td></tr>`).join('')
       : '<tr><td colspan="5" class="muted">Пока нет действий</td></tr>';
   }
-
-  // список очереди
+//Список очереди
   function renderQueue() {
     const tbody = document.getElementById('queue');
     tbody.innerHTML = queue.map((q, i) => `
@@ -157,7 +156,6 @@
     if (queue.length) renderReview(queue[selected]);
   }
 
-  // карточка выбранного объявления
   function renderReview(q) {
     document.getElementById('r-num').textContent = `№ ${q.id} · ${q.is_change ? 'повторная проверка' : 'новое объявление'}`;
     document.getElementById('r-title').textContent = q.title;
@@ -175,7 +173,6 @@
     document.getElementById('r-comment').value = '';
   }
 
-  // решение администратора: сервер меняет статус и пишет журнал
   async function decide(action) {
     const q = queue[selected];
     const msg = document.getElementById('r-msg');

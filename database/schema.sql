@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS listings (
     show_vin           INTEGER NOT NULL DEFAULT 0 CHECK (show_vin IN (0, 1)),   -- показывать VIN всем
     status             TEXT    NOT NULL DEFAULT 'moderation'
                        CHECK (status IN ('draft', 'moderation', 'published',
-                                         'needs_fix', 'sold', 'blocked')),
+                                         'needs_fix', 'withdrawn', 'sold', 'blocked')),
     is_change          INTEGER NOT NULL DEFAULT 0 CHECK (is_change IN (0, 1)),  -- повторная проверка?
     change_note        TEXT,                              -- что изменил продавец
     moderator_comment  TEXT,                              -- причина возврата / блокировки

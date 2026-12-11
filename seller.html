@@ -26,7 +26,7 @@
         <div><strong data-user-name></strong><span class="muted" data-user-phone></span></div>
       </div>
       <a href="#ads" class="is-active">Мои объявления</a>
-      <a href="#">Избранное</a>
+      <a href="buyer.html">Избранное</a>
       <!-- Статистика продавца -->
       <div class="side-stats">
         <div><span>Просмотры</span><b id="stat-views">—</b></div>
@@ -65,11 +65,24 @@
     moderation: ['На модерации', 'status--moderation'],
     published: ['Опубликовано', 'status--published'],
     needs_fix: ['Требует исправлений', 'status--fix'],
+    withdrawn: ['Снято с публикации', 'status--draft'],
     sold: ['Продано', 'status--sold'],
     blocked: ['Заблокировано', 'status--blocked'],
   };
   const TABS = [['all', 'Все'], ['published', 'Опубликованы'], ['moderation', 'На модерации'],
-    ['needs_fix', 'Исправить'], ['draft', 'Черновики'], ['sold', 'Продано'], ['blocked', 'Заблокированы']];
+    ['needs_fix', 'Исправить'], ['draft', 'Черновики'], ['withdrawn', 'Сняты'], ['sold', 'Продано'], ['blocked', 'Заблокированы']];
+
+  const ACTIONS = {
+    draft: [['edit', 'Редактировать'], ['submit', 'Отправить на проверку']],
+    moderation: [['withdraw', 'Снять с проверки']],
+    published: [['edit', 'Цена и город'], ['withdraw', 'Снять'], ['sold', 'Продано']],
+    needs_fix: [['edit', 'Исправить']],
+    withdrawn: [['edit', 'Редактировать'], ['republish', 'Вернуть на публикацию'], ['sold', 'Продано']],
+  };
+  const CONFIRM = {
+    sold: 'Отметить автомобиль проданным? Объявление исчезнет из каталога, вернуть его будет нельзя.',
+    withdraw: 'Снять объявление? Оно исчезнет из каталога, позже его можно вернуть.',
+  };
   const money = n => Number(n).toLocaleString('ru-RU').replace(/\s/g, ' ') + ' ₸';
   let items = [], current = 'all';
 
@@ -77,15 +90,38 @@
     if (!user) return;
     fillUser(user);
     try {
-      const data = await api('my/listings');
-      items = data.items;
-      $stats(data);
-      renderTabs(data.counts);
-      renderList();
+      await load();
     } catch (e) {
       $('my-ads').innerHTML = `<p class="form-msg is-error">${esc(e.message)}</p>`;
     }
+    $('my-ads').addEventListener('click', onAction);
   });
+
+  async function load() {
+    const data = await api('my/listings');
+    items = data.items;
+    $stats(data);
+    renderTabs(data.counts);
+    renderList();
+  }
+
+  async function onAction(e) {
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    const id = btn.closest('.my-ad').dataset.id;
+    const action = btn.dataset.action;
+    if (action === 'edit') { location.href = 'new-ad.html?id=' + id; return; }
+    if (CONFIRM[action] && !confirm(CONFIRM[action])) return;
+    const msg = btn.closest('.my-ad').querySelector('.my-ad__msg');
+    btn.disabled = true;
+    try {
+      await api(`my/listings/${id}/action`, { action });
+      await load();
+    } catch (err) {
+      msg.textContent = err.message;
+      btn.disabled = false;
+    }
+  }
 
   function $(id) { return document.getElementById(id); }
   function $stats(data) {
@@ -124,15 +160,20 @@
     const note = (it.status === 'needs_fix' || it.status === 'blocked') && it.moderator_comment
       ? `<div class="my-ad__note"><strong>${it.status === 'blocked' ? 'Причина блокировки' : 'Что исправить'}:</strong> ${esc(it.moderator_comment)}</div>` : '';
     return `
-      <article class="card my-ad" data-status="${esc(it.status)}">
+      <article class="card my-ad" data-status="${esc(it.status)}" data-id="${it.id}">
         ${it.photo ? `<img class="my-ad__photo" src="${esc(it.photo)}" alt="${esc(it.title)}">` : '<div class="my-ad__photo my-ad__nophoto">Нет фото</div>'}
         <div class="my-ad__info">
           <div class="my-ad__title">${esc(it.title)} <span class="status ${cls}">${label}</span></div>
           <div class="my-ad__price">${money(it.price_kzt)}</div>
           <div class="muted">№ ${it.id} · ${esc(it.city)} · ${it.views_count} просмотров · ${when}</div>
           ${note}
+          <p class="form-msg is-error my-ad__msg"></p>
         </div>
-        <div class="my-ad__actions"><a class="btn-line" href="listing.html?id=${it.id}">Открыть</a></div>
+        <div class="my-ad__actions">
+          ${(ACTIONS[it.status] || []).map(([a, label]) =>
+            `<button class="btn-line${a === 'submit' || a === 'republish' || (a === 'edit' && it.status === 'needs_fix') ? ' btn-line--accent' : ''}" type="button" data-action="${a}">${label}</button>`).join('')}
+          <a class="btn-line" href="listing.html?id=${it.id}">Открыть</a>
+        </div>
       </article>`;
   }
 </script>

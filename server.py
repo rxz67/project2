@@ -199,6 +199,7 @@ def init_db():
     with db() as conn:
         conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
         if not first_run:
+            add_withdrawn_status(conn)
             migrate(conn)       # обновить старую базу до новой структуры
             assign_photos(conn)
             return
@@ -322,6 +323,71 @@ def decode_image(item):
     return None
 
 
+def save_photos(conn, listing_id, photos, allowed_old):
+    """Записывает галерею объявления в заданном порядке.
+    photos — список: новые фото (data:image/...) или пути уже загруженных фото этого объявления.
+    Возвращает текст ошибки или None."""
+    if not isinstance(photos, list) or len(photos) > MAX_PHOTOS:
+        return f'Можно добавить до {MAX_PHOTOS} фото'
+    plan = []
+    for item in photos:
+        if isinstance(item, str) and item.startswith('data:'):
+            image = decode_image(item)
+            if not image:
+                return 'Фото должно быть в формате JPG, PNG или WEBP и не больше 5 МБ'
+            plan.append(image)
+        elif item in allowed_old:          # только фото этого же объявления — чужие пути не принимаем
+            plan.append(item)
+        else:
+            return 'Неверное фото'
+    kept = {p for p in plan if isinstance(p, str)}
+    conn.execute('DELETE FROM listing_photos WHERE listing_id = ?', (listing_id,))
+    for old in allowed_old - kept:         # удалённые продавцом загрузки стираем с диска
+        if old.startswith('uploads/listings/'):
+            (ROOT / old).unlink(missing_ok=True)
+    UPLOADS.mkdir(parents=True, exist_ok=True)
+    main = None
+    for pos, item in enumerate(plan):
+        if isinstance(item, tuple):
+            ext, raw = item
+            name = f'{listing_id}_{secrets.token_hex(6)}.{ext}'      # имя файла придумывает сервер
+            (UPLOADS / name).write_bytes(raw)
+            item = f'uploads/listings/{name}'
+        conn.execute('INSERT INTO listing_photos (listing_id, path, position) VALUES (?, ?, ?)',
+                     (listing_id, item, pos))
+        main = main or item
+    conn.execute('UPDATE listings SET photo = ? WHERE id = ?', (main, listing_id))
+    return None
+
+
+def old_photos(conn, listing_id, main_photo):
+    paths = {r[0] for r in conn.execute('SELECT path FROM listing_photos WHERE listing_id = ?', (listing_id,))}
+    if main_photo:
+        paths.add(main_photo)
+    return paths
+
+
+def add_withdrawn_status(conn):
+    """Старая база: добавить статус «Снято с публикации» в проверку CHECK (SQLite меняет её только пересозданием таблицы)."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'listings'").fetchone()[0]
+    if "'withdrawn'" in sql:
+        return
+    new_sql = sql.replace("'needs_fix', 'sold', 'blocked'", "'needs_fix', 'withdrawn', 'sold', 'blocked'", 1) \
+                 .replace('CREATE TABLE listings', 'CREATE TABLE listings_new', 1)
+    cols = ', '.join(r['name'] for r in conn.execute('PRAGMA table_info(listings)'))
+    conn.commit()
+    conn.execute('PRAGMA foreign_keys = OFF')
+    conn.executescript(f'''BEGIN;
+        {new_sql};
+        INSERT INTO listings_new ({cols}) SELECT {cols} FROM listings;
+        DROP TABLE listings;
+        ALTER TABLE listings_new RENAME TO listings;
+        COMMIT;''')
+    conn.execute('PRAGMA foreign_keys = ON')
+    conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))     # вернуть индексы
+    print('База обновлена: добавлен статус «Снято с публикации»')
+
+
 SORTS = {
     'date': 'l.published_at DESC, l.id DESC',
     'price_asc': 'l.price_kzt ASC',
@@ -439,7 +505,8 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, method, path):
         with db() as conn:
             user = self.current_user(conn)
-            data = self.read_json(60_000_000 if path == '/api/listings' else 100_000) if method == 'POST' else {}
+            big = path == '/api/listings' or (path.startswith('/api/listings/') and path.count('/') == 3)   # запросы с фото
+            data = self.read_json(60_000_000 if big else 100_000) if method == 'POST' else {}
             if data is None:
                 return self.error('Неверный запрос')
 
@@ -544,6 +611,8 @@ class Handler(BaseHTTPRequestHandler):
                 if row['status'] == 'published':
                     conn.execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', (listing_id,))
                 item = {k: row[k] for k in row.keys() if k not in ('seller_phone', 'moderator_comment', 'change_note')}
+                if user and (user['id'] == row['user_id'] or user['role'] == 'admin'):
+                    item['moderator_comment'] = row['moderator_comment']     # причину возврата видит владелец
                 if not row['show_vin'] and not (user and (user['id'] == row['user_id'] or user['role'] == 'admin')):
                     item['vin'] = None      # VIN по умолчанию видят только владелец и модератор
                 item['photos'] = [r[0] for r in conn.execute(
@@ -603,19 +672,107 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute('UPDATE listings SET photo = ? WHERE id = ?', (rel, listing_id))
                 return self.send_json({'id': listing_id, 'status': 'draft' if draft else 'moderation'}, 201)
 
+            # --- продавец: снять, продано, вернуть, отправить на проверку ---
+            if method == 'POST' and path.startswith('/api/my/listings/') and path.endswith('/action'):
+                if not user or user['role'] != 'seller':
+                    return self.error('Действие доступно только продавцу', 403)
+                try:
+                    listing_id = int(path.split('/')[4])
+                except (IndexError, ValueError):
+                    return self.error('Неверный номер объявления')
+                row = conn.execute('SELECT * FROM listings WHERE id = ? AND user_id = ?', (listing_id, user['id'])).fetchone()
+                if not row:          # чужое или несуществующее — одинаковый ответ
+                    return self.error('Объявление не найдено', 404)
+                action = data.get('action')
+                allowed = {                         # действие: (из каких статусов, в какой)
+                    'withdraw': (('published', 'moderation'), 'withdrawn'),
+                    'sold': (('published', 'withdrawn'), 'sold'),
+                    'republish': (('withdrawn',), 'moderation'),
+                    'submit': (('draft', 'needs_fix'), 'moderation'),
+                }
+                if action not in allowed:
+                    return self.error('Неизвестное действие')
+                sources, new_status = allowed[action]
+                if row['status'] not in sources:
+                    return self.error('Это действие недоступно для объявления в текущем статусе', 409)
+                if action == 'submit' and (not row['photo'] or not row['description']):
+                    return self.error('Перед отправкой добавьте фото и описание — откройте «Редактировать»')
+                conn.execute('UPDATE listings SET status = ? WHERE id = ?', (new_status, listing_id))
+                return self.send_json({'ok': True, 'status': new_status})
+
+            # --- продавец: редактирование своего объявления ---
+            if method == 'POST' and path.startswith('/api/listings/') and path.count('/') == 3:
+                if not user or user['role'] != 'seller':
+                    return self.error('Редактировать объявления может только продавец', 403)
+                try:
+                    listing_id = int(path.rsplit('/', 1)[1])
+                except ValueError:
+                    return self.error('Неверный номер объявления')
+                row = conn.execute('SELECT * FROM listings WHERE id = ? AND user_id = ?', (listing_id, user['id'])).fetchone()
+                if not row:          # сервер не даёт менять чужое объявление
+                    return self.error('Объявление не найдено', 404)
+                if row['status'] == 'published':
+                    # цена и город меняются сразу, без повторной проверки
+                    fields, problem = check_listing({**dict(row), 'price_kzt': data.get('price_kzt'),
+                                                     'city': data.get('city'), 'volume': '', 'power': '',
+                                                     'vin': row['vin'] or ''})
+                    if problem:
+                        return self.error(problem)
+                    conn.execute('UPDATE listings SET price_kzt = ?, city = ? WHERE id = ?',
+                                 (fields['price_kzt'], fields['city'], listing_id))
+                    return self.send_json({'id': listing_id, 'status': 'published'})
+                if row['status'] not in ('draft', 'needs_fix', 'withdrawn'):
+                    return self.error('Сейчас это объявление нельзя редактировать', 409)
+                fields, problem = check_listing(data)
+                if problem:
+                    return self.error(problem)
+                fields.pop('user_id')
+                draft = bool(data.get('draft'))
+                photos = data.get('photos') or []
+                if not draft and not photos:
+                    return self.error('Добавьте хотя бы одно фото')
+                if not draft and not fields['description']:
+                    return self.error('Добавьте описание автомобиля')
+                problem = save_photos(conn, listing_id, photos, old_photos(conn, listing_id, row['photo']))
+                if problem:
+                    return self.error(problem)
+                status = 'draft' if draft else 'moderation'
+                conn.execute(f"UPDATE listings SET {', '.join(k + ' = ?' for k in fields)}, status = ? WHERE id = ?",
+                             (*fields.values(), status, listing_id))
+                return self.send_json({'id': listing_id, 'status': status})
+
+            # --- покупатель: моё избранное (со статусом доступности) ---
+            if (method, path) == ('GET', '/api/my/favorites'):
+                if not user:
+                    return self.error('Войдите в аккаунт', 401)
+                rows = conn.execute('''SELECT l.id, l.title, l.brand, l.model, l.year, l.price_kzt, l.mileage_km, l.city,
+                                              l.photo, l.status
+                                       FROM favorites f JOIN listings l ON l.id = f.listing_id
+                                       WHERE f.user_id = ? ORDER BY f.added_at DESC''', (user['id'],)).fetchall()
+                return self.send_json({'items': [dict(r) for r in rows]})
+
+            # --- покупатель: мои жалобы ---
+            if (method, path) == ('GET', '/api/my/complaints'):
+                if not user:
+                    return self.error('Войдите в аккаунт', 401)
+                rows = conn.execute('''SELECT c.id, c.reason, c.status, c.created_at, l.id AS listing_id, l.title
+                                       FROM complaints c JOIN listings l ON l.id = c.listing_id
+                                       WHERE c.user_id = ? ORDER BY c.created_at DESC''', (user['id'],)).fetchall()
+                return self.send_json({'items': [dict(r) for r in rows]})
+
             # --- избранное: добавить / убрать ---
             if method == 'POST' and path.startswith('/api/favorites/'):
                 try:
                     listing_id = int(path.rsplit('/', 1)[1])
                 except ValueError:
                     return self.error('Неверный номер объявления')
+                if conn.execute('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?',
+                                (user['id'], listing_id)).fetchone():   # убрать можно всегда, даже снятое
+                    conn.execute('DELETE FROM favorites WHERE user_id = ? AND listing_id = ?', (user['id'], listing_id))
+                    return self.send_json({'is_favorite': False})
                 if not conn.execute("SELECT 1 FROM listings WHERE id = ? AND status IN ('published', 'sold')",
                                     (listing_id,)).fetchone():
                     return self.error('Объявление не найдено', 404)
-                if conn.execute('SELECT 1 FROM favorites WHERE user_id = ? AND listing_id = ?',
-                                (user['id'], listing_id)).fetchone():
-                    conn.execute('DELETE FROM favorites WHERE user_id = ? AND listing_id = ?', (user['id'], listing_id))
-                    return self.send_json({'is_favorite': False})
                 conn.execute('INSERT INTO favorites (user_id, listing_id) VALUES (?, ?)', (user['id'], listing_id))
                 return self.send_json({'is_favorite': True})
 
