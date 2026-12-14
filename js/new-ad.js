@@ -10,11 +10,11 @@ const CHOICES = {
   fuel: ['Бензин', 'Дизель', 'Гибрид', 'Газ', 'Электро'],
   drive: ['Передний', 'Задний', 'Полный'],
 };
-let photos = [];        // фото в виде data:image/jpeg;base64,...
-let brands = {};        // марка → модели (подсказки из каталога)
-const editId = new URLSearchParams(location.search).get('id');   // new-ad.html?id=5 — редактирование
-let editing = null;     // объявление, которое редактируем
-let priceOnly = false;  // опубликованное: меняем только цену и город
+let photos = [];
+let brands = {};
+const editId = new URLSearchParams(location.search).get('id');
+let editing = null;
+let published = false;
 
 function showOnly(id) {
   ['loading', 'need-seller', 'is-admin', 'done', 'form-box'].forEach(x => { $(x).hidden = x !== id; });
@@ -25,7 +25,6 @@ function showMsg(text, ok) {
   $('msg').className = 'form-msg ' + (ok ? 'is-ok' : 'is-error');
 }
 
-// ---------- Кто зашёл ----------
 (async () => {
   let user;
   try { user = await getCurrentUser(); } catch (e) { user = null; }
@@ -42,7 +41,6 @@ function showMsg(text, ok) {
   if (editId) loadForEdit(user);
 })();
 
-// ---------- Редактирование ----------
 async function loadForEdit(user) {
   showOnly('loading');
   let l;
@@ -56,6 +54,11 @@ async function loadForEdit(user) {
     return;
   }
   editing = l;
+  const pending = l.pending_change;       // неодобренная правка — показываем её, а не опубликованную версию
+  if (pending) {
+    Object.assign(l, pending.data);
+    l.photos = pending.photos;
+  }
   document.title = 'Редактирование — Форвард Авто';
   const set = (name, value) => { if (value !== null && value !== undefined) form[name].value = value; };
   ['brand', 'model', 'generation', 'trim_level', 'vin', 'description', 'city'].forEach(n => set(n, l[n]));
@@ -78,15 +81,14 @@ async function loadForEdit(user) {
 
   const note = $('edit-note');
   if (l.status === 'published') {
-    priceOnly = true;
-    $('form-title').textContent = 'Цена и город';
-    note.textContent = 'Объявление опубликовано: цена и город обновятся в каталоге сразу. Чтобы изменить характеристики, описание или фото, снимите объявление с публикации — после правки оно уйдёт на повторную проверку.';
-    document.querySelectorAll('.newad__step').forEach(step => { step.hidden = step.dataset.step !== 'price'; });
-    form.bargain.closest('.check').hidden = true;
-    form.description.closest('.field').hidden = true;
-    $('desc-count').hidden = true;
-    document.querySelector('.newad__aside').hidden = true;
-    $('send-btn').textContent = 'Сохранить';
+    published = true;
+    $('form-title').textContent = 'Редактирование';
+    note.textContent = pending && pending.status === 'rejected'
+      ? 'Модератор отклонил изменения: ' + (pending.moderator_comment || 'без комментария') + '. Исправьте и отправьте снова — покупатели пока видят прежнюю версию.'
+      : pending
+        ? 'Изменения уже на проверке. Если поправите ещё раз, модератор увидит последнюю версию.'
+        : 'Цена и город обновятся в каталоге сразу. Изменения характеристик, описания и фото уйдут на проверку — до одобрения покупатели видят прежнюю версию.';
+    $('send-btn').textContent = 'Сохранить изменения';
     $('draft-btn').hidden = true;
   } else {
     $('form-title').textContent = 'Редактирование';
@@ -99,7 +101,6 @@ async function loadForEdit(user) {
   updateProgress();
 }
 
-// Покупатель → продавец, и остаёмся на этой странице
 $('to-seller').addEventListener('click', async () => {
   try {
     await api('role', { role: 'seller' });
@@ -110,12 +111,11 @@ $('to-seller').addEventListener('click', async () => {
   }
 });
 
-// ---------- Подсказки и списки ----------
 async function loadHints() {
   try {
     ({ brands } = await api('filters'));
     $('brands').innerHTML = Object.keys(brands).map(b => `<option value="${esc(b)}">`).join('');
-  } catch (e) { /* без подсказок форма тоже работает */ }
+  } catch (e) {}
 }
 form.brand.addEventListener('input', () => {
   const models = brands[form.brand.value.trim()] || [];
@@ -124,14 +124,13 @@ form.brand.addEventListener('input', () => {
 
 form.city.insertAdjacentHTML('beforeend', CITIES.map(c => `<option>${c}</option>`).join(''));
 
-// Выпадающие списки: кузов, коробка, топливо, привод, год
+
 document.querySelectorAll('select[data-choices]').forEach(sel => {
   sel.innerHTML = '<option value="">Выберите</option>' + CHOICES[sel.name].map(v => `<option>${v}</option>`).join('');
 });
 const thisYear = new Date().getFullYear();
 for (let y = thisYear + 1; y >= 1950; y--) form.year.insertAdjacentHTML('beforeend', `<option>${y}</option>`);
 
-// Пробел между разрядами: 12400000 → 12 400 000
 document.querySelectorAll('[data-money]').forEach(input => {
   input.addEventListener('input', () => {
     const digits = input.value.replace(/\D/g, '');
@@ -145,8 +144,6 @@ form.description.addEventListener('input', () => {
   $('desc-count').textContent = `${form.description.value.length} / 3000`;
 });
 
-// ---------- Фото ----------
-// Уменьшаем на телефоне/компьютере до 1600 px, чтобы загрузка была быстрой
 function resize(file) {
   return new Promise((resolve, reject) => {
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return reject(new Error(`«${file.name}» — нужен JPG, PNG или WEBP`));
@@ -177,7 +174,7 @@ $('photo-input').addEventListener('change', async e => {
   renderPhotos();
 });
 
-const SLOTS = 4;   // пустые ячейки, как в макете
+const SLOTS = 4;
 function renderPhotos() {
   const add = $('add-photo');
   $('photos').querySelectorAll('.newad__photo, .newad__slot').forEach(el => el.remove());
@@ -207,7 +204,6 @@ $('photos').addEventListener('click', e => {
   if (e.target.closest('.newad__slot')) $('photo-input').click();   // пустая ячейка тоже открывает выбор фото
 });
 
-// ---------- Прогресс заполнения ----------
 function stepsDone() {
   return {
     car: !!(form.brand.value.trim() && form.model.value.trim() && form.year.value && form.mileage_km.value),
@@ -233,7 +229,6 @@ function updateProgress() {
 form.addEventListener('input', updateProgress);
 form.addEventListener('change', updateProgress);
 
-// ---------- Отправка ----------
 function collect() {
   const f = new FormData(form);
   const num = name => (f.get(name) || '').replace(/\D/g, '');
@@ -250,10 +245,9 @@ function collect() {
   };
 }
 
-// Подсветить первый незаполненный шаг
 function firstProblem(draft) {
   const done = stepsDone();
-  if (draft) {   // для черновика описание и фото не обязательны
+  if (draft) {
     if (!done.car) return 'car';
     if (!done.specs) return 'specs';
     if (!(form.price_kzt.value && form.city.value)) return 'price';
@@ -272,24 +266,27 @@ const PROBLEM_TEXT = {
 
 async function send(draft) {
   document.querySelectorAll('.newad__step.is-error').forEach(s => s.classList.remove('is-error'));
-  const problem = priceOnly ? (form.price_kzt.value && form.city.value ? null : 'price') : firstProblem(draft);
+  const problem = firstProblem(draft);
   if (problem) {
     const step = document.querySelector(`.newad__step[data-step="${problem}"]`);
     step.classList.add('is-error');
     step.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    return showMsg(priceOnly ? 'Укажите цену и город' : PROBLEM_TEXT[problem]);
+    return showMsg(PROBLEM_TEXT[problem]);
   }
   const buttons = [$('send-btn'), $('draft-btn')];
   buttons.forEach(b => { b.disabled = true; });
   showMsg(draft ? 'Сохраняем черновик…' : 'Отправляем…', true);
   try {
-    const body = priceOnly ? { price_kzt: form.price_kzt.value.replace(/\D/g, ''), city: form.city.value } : { ...collect(), draft };
+    const body = { ...collect(), draft };
     const res = await api(editing ? 'listings/' + editing.id : 'listings', body);
     $('done-link').href = 'listing.html?id=' + res.id;
     document.querySelector('#done .btn-o[href="new-ad.html"]').hidden = !!editing;
-    if (priceOnly) {
-      $('done-title').textContent = 'Цена и город обновлены';
-      $('done-text').textContent = 'Изменения уже видны в каталоге.';
+    if (published && res.change === 'pending') {
+      $('done-title').textContent = 'Изменения отправлены на проверку';
+      $('done-text').textContent = 'Желаем быстрой и удачной продажи! Новая версия объявления появится сразу после проверки.';
+    } else if (published) {
+      $('done-title').textContent = 'Изменения сохранены';
+      $('done-text').textContent = 'Желаем быстрой и удачной продажи!';
     } else if (editing && !draft) {
       $('done-title').textContent = 'Объявление отправлено на повторную проверку';
       $('done-text').textContent = 'Модератор проверит изменения. Статус видно в личном кабинете.';
@@ -300,7 +297,7 @@ async function send(draft) {
     showOnly('done');
     window.scrollTo({ top: 0 });
   } catch (e) {
-    // старый сервер не знает этот запрос
+
     const old = e.message === 'Доступ только для администратора' || e.message === 'Не найдено' || e.message === 'Неверный запрос';
     showMsg(old ? 'Сервер запущен со старой версией. Остановите его (Ctrl+C) и снова выполните py server.py' : e.message);
   } finally {

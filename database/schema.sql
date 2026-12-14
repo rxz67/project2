@@ -121,3 +121,15 @@ CREATE TABLE IF NOT EXISTS listing_photos (
     position    INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_listing_photos ON listing_photos (listing_id, position);
+
+-- Правка опубликованного объявления, ожидающая проверки.
+-- Пока модератор не одобрил, в каталоге показывается прежняя версия (ТЗ, п. 4.2)
+CREATE TABLE IF NOT EXISTS listing_changes (
+    listing_id         INTEGER PRIMARY KEY REFERENCES listings (id) ON DELETE CASCADE,
+    data               TEXT NOT NULL,                     -- JSON: изменённые поля
+    photos             TEXT NOT NULL,                     -- JSON: новый порядок фото
+    note               TEXT NOT NULL,                     -- список изменений для модератора
+    status             TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'rejected')),
+    moderator_comment  TEXT,                              -- почему правка отклонена
+    created_at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);

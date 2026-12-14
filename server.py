@@ -388,6 +388,98 @@ def add_withdrawn_status(conn):
     print('База обновлена: добавлен статус «Снято с публикации»')
 
 
+# ---------- правка опубликованного объявления: отдельная версия до одобрения ----------
+FIELD_LABELS = {
+    'brand': 'Марка', 'model': 'Модель', 'year': 'Год', 'mileage_km': 'Пробег', 'generation': 'Поколение',
+    'trim_level': 'Комплектация', 'body_type': 'Кузов', 'gearbox': 'Коробка', 'fuel': 'Топливо',
+    'drive': 'Привод', 'engine': 'Двигатель', 'color': 'Цвет', 'vin': 'VIN', 'show_vin': 'Показ VIN',
+    'bargain': 'Торг', 'show_phone': 'Показ телефона', 'description': 'Описание',
+}
+
+
+def gallery(conn, listing_id, main_photo):
+    """Фото объявления по порядку (первое — главное)."""
+    paths = [r[0] for r in conn.execute(
+        'SELECT path FROM listing_photos WHERE listing_id = ? ORDER BY position', (listing_id,))]
+    return paths or ([main_photo] if main_photo else [])
+
+
+def store_photos(listing_id, photos, allowed):
+    """Новые фото (data:image/...) сохраняет на диск, старые принимает только из allowed.
+    Возвращает (список путей, None) или (None, текст ошибки)."""
+    if not isinstance(photos, list) or not 1 <= len(photos) <= MAX_PHOTOS:
+        return None, f'Добавьте от 1 до {MAX_PHOTOS} фото'
+    paths = []
+    for item in photos:
+        if isinstance(item, str) and item.startswith('data:'):
+            image = decode_image(item)
+            if not image:
+                return None, 'Фото должно быть в формате JPG, PNG или WEBP и не больше 5 МБ'
+            ext, raw = image
+            UPLOADS.mkdir(parents=True, exist_ok=True)
+            name = f'{listing_id}_{secrets.token_hex(6)}.{ext}'
+            (UPLOADS / name).write_bytes(raw)
+            paths.append(f'uploads/listings/{name}')
+        elif item in allowed:
+            paths.append(item)
+        else:
+            return None, 'Неверное фото'
+    return paths, None
+
+
+def drop_change(conn, listing_id, keep):
+    """Удалить неодобренную правку и её загруженные фото (кроме тех, что в keep)."""
+    row = conn.execute('SELECT photos FROM listing_changes WHERE listing_id = ?', (listing_id,)).fetchone()
+    if not row:
+        return
+    for path in json.loads(row['photos']):
+        if path.startswith('uploads/listings/') and path not in keep:
+            (ROOT / path).unlink(missing_ok=True)
+    conn.execute('DELETE FROM listing_changes WHERE listing_id = ?', (listing_id,))
+
+
+def apply_change(conn, listing_id):
+    """Перенести правку в само объявление (после одобрения модератором или при снятии с публикации)."""
+    row = conn.execute('SELECT * FROM listing_changes WHERE listing_id = ?', (listing_id,)).fetchone()
+    if not row:
+        return
+    fields = json.loads(row['data'])
+    if fields:
+        conn.execute(f"UPDATE listings SET {', '.join(k + ' = ?' for k in fields)} WHERE id = ?",
+                     (*fields.values(), listing_id))
+    listing = conn.execute('SELECT photo FROM listings WHERE id = ?', (listing_id,)).fetchone()
+    paths = json.loads(row['photos'])
+    conn.execute('DELETE FROM listing_changes WHERE listing_id = ?', (listing_id,))
+    save_photos(conn, listing_id, paths, set(paths) | old_photos(conn, listing_id, listing['photo']))
+
+
+def describe_change(row, fields, old_gallery, new_gallery):
+    """Список изменений для модератора: «Пробег: 78 000 → 80 000»."""
+    def show(key, value):
+        if value in (None, ''):
+            return '—'
+        if key in ('show_vin', 'bargain', 'show_phone'):
+            return 'да' if value else 'нет'
+        if key == 'mileage_km':
+            return f'{value:,} км'.replace(',', ' ')
+        return str(value)
+    lines = []
+    for key, value in fields.items():
+        if key == 'title':
+            continue
+        if key == 'description':
+            lines.append('Описание изменено')
+        else:
+            lines.append(f'{FIELD_LABELS.get(key, key)}: {show(key, row[key])} → {show(key, value)}')
+    if new_gallery != old_gallery:
+        added = len([p for p in new_gallery if p not in old_gallery])
+        removed = len([p for p in old_gallery if p not in new_gallery])
+        parts = [f'+{added} новых' if added else '', f'−{removed} удалено' if removed else '']
+        parts = [p for p in parts if p] or ['изменён порядок']
+        lines.append('Фото: ' + ', '.join(parts))
+    return lines
+
+
 SORTS = {
     'date': 'l.published_at DESC, l.id DESC',
     'price_asc': 'l.price_kzt ASC',
@@ -561,9 +653,11 @@ class Handler(BaseHTTPRequestHandler):
                 if user['role'] != 'seller':
                     return self.error('Кабинет продавца доступен только продавцу', 403)
                 rows = conn.execute(
-                    """SELECT id, title, brand, model, year, price_kzt, city, status, moderator_comment,
-                              views_count, photo, created_at, published_at
-                       FROM listings WHERE user_id = ? ORDER BY created_at DESC, id DESC""", (user['id'],)).fetchall()
+                    """SELECT l.id, l.title, l.brand, l.model, l.year, l.price_kzt, l.city, l.status, l.moderator_comment,
+                              l.views_count, l.photo, l.created_at, l.published_at,
+                              c.status AS change_status, c.moderator_comment AS change_comment
+                       FROM listings l LEFT JOIN listing_changes c ON c.listing_id = l.id
+                       WHERE l.user_id = ? ORDER BY l.created_at DESC, l.id DESC""", (user['id'],)).fetchall()
                 items = [dict(r) for r in rows]
                 counts = {'all': len(items)}
                 for it in items:
@@ -613,6 +707,11 @@ class Handler(BaseHTTPRequestHandler):
                 item = {k: row[k] for k in row.keys() if k not in ('seller_phone', 'moderator_comment', 'change_note')}
                 if user and (user['id'] == row['user_id'] or user['role'] == 'admin'):
                     item['moderator_comment'] = row['moderator_comment']     # причину возврата видит владелец
+                    change = conn.execute('SELECT * FROM listing_changes WHERE listing_id = ?', (listing_id,)).fetchone()
+                    if change:      # неодобренную правку видит только владелец и модератор
+                        item['pending_change'] = {'data': json.loads(change['data']), 'photos': json.loads(change['photos']),
+                                                  'status': change['status'], 'moderator_comment': change['moderator_comment'],
+                                                  'note': change['note']}
                 if not row['show_vin'] and not (user and (user['id'] == row['user_id'] or user['role'] == 'admin')):
                     item['vin'] = None      # VIN по умолчанию видят только владелец и модератор
                 item['photos'] = [r[0] for r in conn.execute(
@@ -697,6 +796,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error('Это действие недоступно для объявления в текущем статусе', 409)
                 if action == 'submit' and (not row['photo'] or not row['description']):
                     return self.error('Перед отправкой добавьте фото и описание — откройте «Редактировать»')
+                if action == 'withdraw':
+                    apply_change(conn, listing_id)      # правка не теряется: снятое объявление уже не видно покупателям
+                elif action == 'sold':
+                    drop_change(conn, listing_id, keep=set(gallery(conn, listing_id, row['photo'])))
                 conn.execute('UPDATE listings SET status = ? WHERE id = ?', (new_status, listing_id))
                 return self.send_json({'ok': True, 'status': new_status})
 
@@ -712,15 +815,31 @@ class Handler(BaseHTTPRequestHandler):
                 if not row:          # сервер не даёт менять чужое объявление
                     return self.error('Объявление не найдено', 404)
                 if row['status'] == 'published':
-                    # цена и город меняются сразу, без повторной проверки
-                    fields, problem = check_listing({**dict(row), 'price_kzt': data.get('price_kzt'),
-                                                     'city': data.get('city'), 'volume': '', 'power': '',
-                                                     'vin': row['vin'] or ''})
+                    # цена и город меняются сразу; остальное — отдельной версией на проверку,
+                    # а покупатели до одобрения видят прежнюю (ТЗ, п. 4.2)
+                    fields, problem = check_listing(data)
+                    if problem:
+                        return self.error(problem)
+                    fields.pop('user_id')
+                    if not fields['description']:
+                        return self.error('Добавьте описание автомобиля')
+                    current = gallery(conn, listing_id, row['photo'])
+                    pending = conn.execute('SELECT photos FROM listing_changes WHERE listing_id = ?',
+                                           (listing_id,)).fetchone()
+                    allowed = set(current) | (set(json.loads(pending['photos'])) if pending else set())
+                    paths, problem = store_photos(listing_id, data.get('photos') or [], allowed)
                     if problem:
                         return self.error(problem)
                     conn.execute('UPDATE listings SET price_kzt = ?, city = ? WHERE id = ?',
                                  (fields['price_kzt'], fields['city'], listing_id))
-                    return self.send_json({'id': listing_id, 'status': 'published'})
+                    changed = {k: v for k, v in fields.items() if k not in ('price_kzt', 'city') and row[k] != v}
+                    drop_change(conn, listing_id, keep=set(current) | set(paths))
+                    if not changed and paths == current:
+                        return self.send_json({'id': listing_id, 'status': 'published', 'change': None})
+                    note = describe_change(row, changed, current, paths)
+                    conn.execute('INSERT INTO listing_changes (listing_id, data, photos, note) VALUES (?, ?, ?, ?)',
+                                 (listing_id, json.dumps(changed, ensure_ascii=False), json.dumps(paths), '\n'.join(note)))
+                    return self.send_json({'id': listing_id, 'status': 'published', 'change': 'pending'})
                 if row['status'] not in ('draft', 'needs_fix', 'withdrawn'):
                     return self.error('Сейчас это объявление нельзя редактировать', 409)
                 fields, problem = check_listing(data)
@@ -810,11 +929,25 @@ class Handler(BaseHTTPRequestHandler):
             if (method, path) == ('GET', '/api/admin/queue'):
                 rows = conn.execute('''SELECT l.*, u.name AS seller FROM listings l JOIN users u ON u.id = l.user_id
                                        WHERE l.status = 'moderation' ORDER BY l.created_at, l.id''').fetchall()
-                return self.send_json({'queue': [dict(r) for r in rows]})
+                queue = [dict(r) for r in rows]
+                # правки опубликованных объявлений: модератор видит новую версию и список изменений
+                for r in conn.execute('''SELECT l.*, u.name AS seller, c.data AS c_data, c.photos AS c_photos,
+                                                c.note AS c_note, c.created_at AS c_at
+                                         FROM listing_changes c JOIN listings l ON l.id = c.listing_id
+                                         JOIN users u ON u.id = l.user_id
+                                         WHERE c.status = 'pending' AND l.status = 'published' ORDER BY c.created_at'''):
+                    item = {k: r[k] for k in r.keys() if not k.startswith('c_')}
+                    item.update(json.loads(r['c_data']))
+                    item['photo'] = json.loads(r['c_photos'])[0]
+                    item.update(is_change=1, change_note=r['c_note'], created_at=r['c_at'])
+                    queue.append(item)
+                return self.send_json({'queue': queue})
 
             if (method, path) == ('GET', '/api/admin/stats'):
                 return self.send_json({
-                    'queue': conn.execute("SELECT COUNT(*) FROM listings WHERE status = 'moderation'").fetchone()[0],
+                    'queue': conn.execute("SELECT COUNT(*) FROM listings WHERE status = 'moderation'").fetchone()[0]
+                             + conn.execute('''SELECT COUNT(*) FROM listing_changes c JOIN listings l ON l.id = c.listing_id
+                                               WHERE c.status = 'pending' AND l.status = 'published' ''').fetchone()[0],
                     'today': conn.execute("SELECT COUNT(*) FROM admin_log WHERE date(created_at) = date('now', 'localtime')").fetchone()[0],
                     'users': conn.execute('SELECT COUNT(*) FROM users').fetchone()[0],
                 })
@@ -840,6 +973,26 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error('Неизвестное действие')
                 if action != 'publish' and not reason:
                     return self.error('Для возврата или блокировки укажите причину')
+                change = conn.execute('''SELECT l.photo FROM listing_changes c JOIN listings l ON l.id = c.listing_id
+                                         WHERE c.listing_id = ? AND c.status = 'pending' AND l.status = 'published' ''',
+                                      (listing_id,)).fetchone()
+                if change:          # проверка правки опубликованного объявления
+                    text = '. '.join(filter(None, [reason, comment])) or None
+                    if action == 'publish':
+                        apply_change(conn, listing_id)
+                        new_status = 'published'
+                    elif action == 'return':      # правка отклонена, в каталоге остаётся прежняя версия
+                        conn.execute("UPDATE listing_changes SET status = 'rejected', moderator_comment = ? WHERE listing_id = ?",
+                                     (text, listing_id))
+                        new_status = 'published'
+                    else:
+                        drop_change(conn, listing_id, keep=set(gallery(conn, listing_id, change['photo'])))
+                        conn.execute("UPDATE listings SET status = 'blocked', moderator_comment = ? WHERE id = ?",
+                                     (text, listing_id))
+                        new_status = 'blocked'
+                    conn.execute('INSERT INTO admin_log (admin_id, listing_id, action, reason, comment) VALUES (?, ?, ?, ?, ?)',
+                                 (user['id'], listing_id, action, reason or None, ' '.join(filter(None, ['Правка объявления.', comment]))))
+                    return self.send_json({'ok': True, 'status': new_status})
                 listing = conn.execute("SELECT * FROM listings WHERE id = ? AND status = 'moderation'",
                                        (listing_id,)).fetchone()
                 if not listing:

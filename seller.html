@@ -75,7 +75,7 @@
   const ACTIONS = {
     draft: [['edit', 'Редактировать'], ['submit', 'Отправить на проверку']],
     moderation: [['withdraw', 'Снять с проверки']],
-    published: [['edit', 'Цена и город'], ['withdraw', 'Снять'], ['sold', 'Продано']],
+    published: [['edit', 'Изменить'], ['withdraw', 'Снять'], ['sold', 'Продано']],
     needs_fix: [['edit', 'Исправить']],
     withdrawn: [['edit', 'Редактировать'], ['republish', 'Вернуть на публикацию'], ['sold', 'Продано']],
   };
@@ -157,6 +157,10 @@
     const date = d => d.slice(0, 10).split('-').reverse().join('.');
     const when = it.status === 'published' && it.published_at ? 'опубликовано ' + date(it.published_at)
       : 'создано ' + date(it.created_at);
+    const change = it.status !== 'published' || !it.change_status ? ''
+      : it.change_status === 'pending'
+        ? '<div class="my-ad__note my-ad__note--info">Изменения на проверке. Покупатели пока видят прежнюю версию.</div>'
+        : `<div class="my-ad__note"><strong>Изменения отклонены:</strong> ${esc(it.change_comment || 'без комментария')}. Нажмите «Изменить», чтобы исправить.</div>`;
     const note = (it.status === 'needs_fix' || it.status === 'blocked') && it.moderator_comment
       ? `<div class="my-ad__note"><strong>${it.status === 'blocked' ? 'Причина блокировки' : 'Что исправить'}:</strong> ${esc(it.moderator_comment)}</div>` : '';
     return `
@@ -166,7 +170,7 @@
           <div class="my-ad__title">${esc(it.title)} <span class="status ${cls}">${label}</span></div>
           <div class="my-ad__price">${money(it.price_kzt)}</div>
           <div class="muted">№ ${it.id} · ${esc(it.city)} · ${it.views_count} просмотров · ${when}</div>
-          ${note}
+          ${note}${change}
           <p class="form-msg is-error my-ad__msg"></p>
         </div>
         <div class="my-ad__actions">
