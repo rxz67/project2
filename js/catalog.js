@@ -65,12 +65,12 @@ function go(page = 1) {
 }
 
 // ---------- выдача ----------
-function card(l) {
+function card(l, favs) {
   const photo = l.photo
     ? `<img src="${esc(l.photo)}" alt="${esc(l.title)}" class="car__img" loading="lazy" width="900" height="600">`
     : `<svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>`;
   return `
-    <a href="listing.html?id=${l.id}" class="card car">
+    <div class="car-wrap"><a href="listing.html?id=${l.id}" class="card car">
       <div class="car__photo">${photo}</div>
       <div class="car__body">
         <div class="car__title">${esc(l.brand)} ${esc(l.model)}<span>${l.year}</span></div>
@@ -78,7 +78,7 @@ function card(l) {
         <div class="car__tags"><span class="tag">${money(l.mileage_km)} км</span><span class="tag">${esc(l.gearbox)}</span><span class="tag">${esc(l.fuel)}</span></div>
         <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>${esc(l.city)}</div>
       </div>
-    </a>`;
+    </a>${favStar(l.id, favs.has(l.id))}</div>`;
 }
 function plural(n) {
   const a = n % 10, b = n % 100;
@@ -134,7 +134,8 @@ async function load() {
   results.setAttribute('aria-busy', 'true');
   try {
     const data = await api('listings?' + p.toString());
-    results.innerHTML = data.items.map(card).join('');
+    const favs = await getFavoriteIds();
+    results.innerHTML = data.items.map(l => card(l, favs)).join('');
     document.getElementById('found').textContent = `${data.total} ${plural(data.total)}`;
     document.getElementById('empty').hidden = data.total > 0;
     renderPagination(data.page, data.pages);

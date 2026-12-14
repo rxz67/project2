@@ -513,3 +513,11 @@ button, input, select { font: inherit; }
 .newad__move button { width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(12, 14, 19, .8); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; }
 .newad__move button:hover:not(:disabled) { color: var(--bg); background: var(--accent); }
 .newad__move button:disabled { opacity: .3; cursor: default; }
+
+/* Звёздочка «В избранное» на карточках */
+.car-wrap { position: relative; display: flex; }
+.car-wrap > .car { flex: 1; }
+.car__fav { position: absolute; right: 12px; top: 12px; z-index: 2; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(12, 14, 19, .8); color: var(--text); font-size: 19px; line-height: 1; cursor: pointer; transition: background .15s, color .15s; }
+.car__fav:hover { color: var(--accent); }
+.car__fav.is-on { color: var(--accent); }
+.car__fav:disabled { opacity: .6; cursor: wait; }

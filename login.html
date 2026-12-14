@@ -136,7 +136,7 @@
       show('Добро пожаловать, ' + user.name + '!', true);
       //Возвращение на страницу назад
       const next = new URLSearchParams(location.search).get('next');
-      const safeNext = next && /^[a-z0-9_-]+\.html(\?[\w=&%-]*)?$/i.test(next) ? next : null;
+      const safeNext = next && /^[a-z0-9_-]+\.html(\?[^\s<>"'\\]*)?$/i.test(next) ? next : null;
       setTimeout(() => location.href = safeNext || ROLES[user.role].page, 500);
     } catch (err) { show(err.message); }
   });

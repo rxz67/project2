@@ -10,8 +10,9 @@
   try {
     const { items } = await api('listings?per_page=8');
     if (!items.length) return;
+    const favs = await getFavoriteIds();
     box.innerHTML = items.map(l => `
-      <a href="listing.html?id=${l.id}" class="card car">
+      <div class="car-wrap"><a href="listing.html?id=${l.id}" class="card car">
         <div class="car__photo">
           ${l.photo ? `<img src="${esc(l.photo)}" alt="${esc(l.title)}" class="car__img" loading="lazy" width="900" height="600">`
                     : '<svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>'}
@@ -23,7 +24,7 @@
           <div class="car__tags"><span class="tag">${money(l.mileage_km)} км</span><span class="tag">${esc(l.gearbox)}</span><span class="tag">${esc(l.fuel)}</span></div>
           <div class="car__city"><svg width="14" height="14" aria-hidden="true"><use href="#i-pin"/></svg>${esc(l.city)}</div>
         </div>
-      </a>`).join('');
+      </a>${favStar(l.id, favs.has(l.id))}</div>`).join('');
   } catch (e) {
     // сервер недоступен — карточки из HTML ведут в каталог
     box.querySelectorAll('a.car[href="#"]').forEach(a => { a.href = 'catalog.html'; });

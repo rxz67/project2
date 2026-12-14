@@ -111,3 +111,42 @@ function fillUser(user) {
 }
 
 document.addEventListener('DOMContentLoaded', renderHeader);
+
+// ---------- Звёздочка «В избранное» на карточках (каталог, главная) ----------
+let favoriteIds = null;
+function getFavoriteIds() {
+  if (!favoriteIds) {
+    favoriteIds = getCurrentUser()
+      .then(async user => user ? new Set((await api('my/favorites')).items.map(i => i.id)) : new Set())
+      .catch(() => new Set());
+  }
+  return favoriteIds;
+}
+
+// Кнопка рядом со ссылкой-карточкой (кнопку нельзя класть внутрь ссылки)
+function favStar(id, on) {
+  return `<button type="button" class="car__fav${on ? ' is-on' : ''}" data-fav="${id}" aria-pressed="${on}"
+    aria-label="${on ? 'Убрать из избранного' : 'Добавить в избранное'}" title="${on ? 'В избранном' : 'В избранное'}">${on ? '★' : '☆'}</button>`;
+}
+
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('[data-fav]');
+  if (!btn) return;
+  e.preventDefault();
+  const user = await getCurrentUser();
+  if (!user) {        // гость → вход, потом обратно на эту же страницу
+    const here = (location.pathname.split('/').pop() || 'index.html') + location.search;
+    location.href = 'login.html?next=' + encodeURIComponent(here);
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const { is_favorite: on } = await api('favorites/' + btn.dataset.fav, {});
+    const ids = await getFavoriteIds();
+    on ? ids.add(+btn.dataset.fav) : ids.delete(+btn.dataset.fav);
+    document.querySelectorAll(`[data-fav="${btn.dataset.fav}"]`).forEach(b => { b.outerHTML = favStar(btn.dataset.fav, on); });
+  } catch (err) {
+    btn.title = err.message;
+    btn.disabled = false;
+  }
+});
