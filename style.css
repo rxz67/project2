@@ -507,3 +507,9 @@ button, input, select { font: inherit; }
 .fav__body { flex: 1; }
 .fav__body .btn-line { margin-top: auto; }
 .my-ad__note--info { background: rgba(200, 240, 49, .08); color: var(--text-2); }
+
+/* Перестановка фото стрелками */
+.newad__move { position: absolute; top: 6px; left: 6px; display: flex; gap: 4px; }
+.newad__move button { width: 28px; height: 28px; border: 0; border-radius: 50%; background: rgba(12, 14, 19, .8); color: var(--text); font-size: 15px; line-height: 1; cursor: pointer; }
+.newad__move button:hover:not(:disabled) { color: var(--bg); background: var(--accent); }
+.newad__move button:disabled { opacity: .3; cursor: default; }

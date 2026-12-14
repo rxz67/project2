@@ -184,6 +184,10 @@ function renderPhotos() {
         <img src="${src}" alt="Фото ${i + 1}">
         ${i === 0 ? '<span class="newad__main">Главное</span>' : `<button type="button" class="newad__photo-btn" data-main="${i}">Сделать главным</button>`}
         <button type="button" class="newad__remove" data-remove="${i}" aria-label="Удалить фото ${i + 1}">×</button>
+        <span class="newad__move">
+          <button type="button" data-move="${i}" data-dir="-1" aria-label="Сдвинуть фото ${i + 1} влево" ${i === 0 ? 'disabled' : ''}>←</button>
+          <button type="button" data-move="${i}" data-dir="1" aria-label="Сдвинуть фото ${i + 1} вправо" ${i === photos.length - 1 ? 'disabled' : ''}>→</button>
+        </span>
       </figure>`);
   });
   for (let i = photos.length; i < SLOTS; i++) {
@@ -200,7 +204,12 @@ $('photos').addEventListener('click', e => {
   const main = e.target.closest('[data-main]');
   if (remove) photos.splice(+remove.dataset.remove, 1);
   if (main) photos.unshift(photos.splice(+main.dataset.main, 1)[0]);
-  if (remove || main) renderPhotos();
+  const move = e.target.closest('[data-move]');
+  if (move) {                       // поменять фото местами с соседним
+    const i = +move.dataset.move, j = i + +move.dataset.dir;
+    [photos[i], photos[j]] = [photos[j], photos[i]];
+  }
+  if (remove || main || move) renderPhotos();
   if (e.target.closest('.newad__slot')) $('photo-input').click();   // пустая ячейка тоже открывает выбор фото
 });
 
