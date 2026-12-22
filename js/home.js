@@ -30,3 +30,27 @@
     box.querySelectorAll('a.car[href="#"]').forEach(a => { a.href = 'catalog.html'; });
   }
 })();
+
+// Быстрый поиск на главной: марки, модели и города из опубликованных объявлений
+(async () => {
+  const form = document.querySelector('form.search');
+  if (!form) return;
+  let data;
+  try { data = await api('filters'); } catch (e) { return; }     // без сервера остаются марки из HTML
+  const opts = (list, first) => `<option value="">${first}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
+  form.brand.innerHTML = opts(Object.keys(data.brands).sort(), 'Любая');
+  form.city.innerHTML = opts(data.cities, 'Весь Казахстан');
+  const fillModels = () => {
+    const models = data.brands[form.brand.value] || [];
+    form.model.innerHTML = opts(models, form.brand.value ? 'Все модели' : 'Сначала выберите марку');
+    form.model.disabled = !form.brand.value;
+  };
+  form.brand.addEventListener('change', fillModels);
+  form.brand.addEventListener('input', fillModels);
+  fillModels();
+  // пустые поля не тащим в адрес каталога
+  form.addEventListener('submit', () => {
+    [...form.elements].forEach(el => { if (el.name && !el.value) el.disabled = true; });
+  });
+  window.addEventListener('pageshow', () => { [...form.elements].forEach(el => { el.disabled = false; }); fillModels(); });
+})();
