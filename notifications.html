@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Уведомления — Форвард Авто</title>
+  <meta name="robots" content="noindex">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="page">
+
+  <header class="header">
+    <div class="wrap">
+      <a href="index.html" class="logo"><span class="logo__text">Форвард Авто</span></a>
+      <nav class="nav"><a href="index.html">Главная</a><a href="catalog.html">Каталог</a></nav>
+      <div class="header__actions"><a href="login.html" class="btn-o btn-sm">Войти</a></div>
+    </div>
+  </header>
+
+  <main class="wrap notif">
+    <div class="breadcrumbs"><a href="index.html">Главная</a> / <span>Уведомления</span></div>
+    <div class="notif__head">
+      <h1 class="cab__title">Уведомления</h1>
+      <button class="btn-o btn-sm" type="button" id="read-all" hidden>Отметить все прочитанными</button>
+    </div>
+    <ul class="notif__list" id="list"><li class="muted">Загрузка…</li></ul>
+    <div class="card empty" id="empty" hidden>
+      <h2>Уведомлений пока нет</h2>
+      <p class="muted" id="empty-text">Здесь появятся новости о ваших объявлениях, жалобах и избранном.</p>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span class="logo__text">Форвард Авто</span>
+      <nav><a href="rules.html#terms">Условия использования</a><a href="rules.html#placement">Правила размещения</a><a href="rules.html#privacy">Политика конфиденциальности</a><a href="rules.html#support">Поддержка</a></nav>
+    </div>
+  </footer>
+
+</div>
+<script src="js/auth.js"></script>
+<script>
+  const $ = id => document.getElementById(id);
+  const EMPTY = {
+    seller: 'Здесь появятся результаты модерации ваших объявлений, причины возврата или блокировки и новости по избранному.',
+    buyer: 'Здесь появятся решения по вашим жалобам и новости по избранному: продажа, снятие с публикации, снижение цены.',
+    admin: 'Здесь появятся новые объявления на проверке, правки и жалобы.',
+  };
+
+  requireRole('buyer', 'seller', 'admin').then(async user => {
+    if (!user) return;
+    $('empty-text').textContent = EMPTY[user.role];
+    await load();
+    $('read-all').addEventListener('click', async () => {
+      await api('notifications/read', {});
+      await load();
+      updateNotifCount();
+    });
+  });
+
+  async function load() {
+    let data;
+    try { data = await api('notifications'); } catch (e) {
+      $('list').innerHTML = `<li class="form-msg is-error">${esc(e.message)}</li>`;
+      return;
+    }
+    const items = data.items;
+    $('empty').hidden = items.length > 0;
+    $('list').hidden = !items.length;
+    $('read-all').hidden = !data.unread;
+    $('list').innerHTML = items.map(n => {
+      const date = n.created_at.slice(0, 16).replace(/(\d+)-(\d+)-(\d+) /, '$3.$2.$1 в ');
+      const inner = `<span class="notif__mark" aria-hidden="true"></span>
+        <span class="notif__text">${esc(n.text)}<small>${date}${n.is_read ? '' : ' · новое'}</small></span>`;
+      return n.link
+        ? `<li><a class="notif__item${n.is_read ? '' : ' is-new'}" href="${esc(n.link)}" data-id="${n.id}">${inner}</a></li>`
+        : `<li><div class="notif__item${n.is_read ? '' : ' is-new'}" data-id="${n.id}">${inner}</div></li>`;
+    }).join('');
+  }
+
+  $('list').addEventListener('click', e => {
+    const item = e.target.closest('[data-id]');
+    if (item && item.classList.contains('is-new')) {
+      fetch('/api/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: +item.dataset.id }), keepalive: true });
+    }
+  });
+</script>
+</body>
+</html>

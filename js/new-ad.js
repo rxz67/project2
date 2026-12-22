@@ -2,14 +2,7 @@
 const $ = id => document.getElementById(id);
 const form = $('ad-form');
 const MAX_PHOTOS = 8;
-const CITIES = ['Алматы', 'Астана', 'Шымкент', 'Караганда', 'Актобе', 'Атырау', 'Павлодар',
-  'Усть-Каменогорск', 'Костанай', 'Тараз', 'Семей', 'Кызылорда', 'Уральск', 'Актау', 'Туркестан'];
-const CHOICES = {
-  body_type: ['Седан', 'Кроссовер', 'Внедорожник', 'Хэтчбек', 'Универсал', 'Минивэн', 'Купе', 'Пикап'],
-  gearbox: ['Автомат', 'Механика', 'Вариатор', 'Робот'],
-  fuel: ['Бензин', 'Дизель', 'Гибрид', 'Газ', 'Электро'],
-  drive: ['Передний', 'Задний', 'Полный'],
-};
+const CHOICES = ['body_type', 'gearbox', 'fuel', 'drive'];   // списки приходят из справочников админки
 let photos = [];
 let brands = {};
 const editId = new URLSearchParams(location.search).get('id');
@@ -17,7 +10,7 @@ let editing = null;
 let published = false;
 
 function showOnly(id) {
-  ['loading', 'need-seller', 'is-admin', 'done', 'form-box'].forEach(x => { $(x).hidden = x !== id; });
+  ['loading', 'need-seller', 'need-phone', 'is-admin', 'done', 'form-box'].forEach(x => { $(x).hidden = x !== id; });
 }
 
 function showMsg(text, ok) {
@@ -34,10 +27,11 @@ function showMsg(text, ok) {
   }
   if (user.role === 'admin') return showOnly('is-admin');
   if (user.role === 'buyer') return showOnly('need-seller');
+  if (!user.phone_verified) return askPhone(user);       // ТЗ: объявление — после подтверждения телефона
   $('c-name').value = user.name;
   $('c-phone').value = user.phone || '';
   showOnly('form-box');
-  loadHints();
+  await loadDicts();
   if (editId) loadForEdit(user);
 })();
 
@@ -61,9 +55,14 @@ async function loadForEdit(user) {
   }
   document.title = 'Редактирование — Форвард Авто';
   const set = (name, value) => { if (value !== null && value !== undefined) form[name].value = value; };
-  ['brand', 'model', 'generation', 'trim_level', 'vin', 'description', 'city'].forEach(n => set(n, l[n]));
+  // значение могло быть скрыто в справочнике после подачи — оставляем его в списке
+  ['brand', 'city', ...CHOICES].forEach(n => keepOption(form[n], l[n]));
+  set('brand', l.brand);
+  fillModels();
+  keepOption(form.model, l.model);
+  ['model', 'generation', 'trim_level', 'vin', 'description', 'city'].forEach(n => set(n, l[n]));
   set('year', l.year);
-  ['body_type', 'gearbox', 'fuel', 'drive'].forEach(n => set(n, l[n]));
+  CHOICES.forEach(n => set(n, l[n]));
   if (l.color && ![...form.color.options].some(o => o.value === l.color)) form.color.insertAdjacentHTML('beforeend', `<option>${esc(l.color)}</option>`);
   set('color', l.color);
   const fmt = n => Number(n).toLocaleString('ru-RU').replace(/\s/g, ' ');
@@ -111,23 +110,65 @@ $('to-seller').addEventListener('click', async () => {
   }
 });
 
-async function loadHints() {
-  try {
-    ({ brands } = await api('filters'));
-    $('brands').innerHTML = Object.keys(brands).map(b => `<option value="${esc(b)}">`).join('');
-  } catch (e) {}
+// Подтверждение телефона кодом (для аккаунтов, созданных до входа по телефону)
+function askPhone(user) {
+  $('np-phone').textContent = user.phone;
+  showOnly('need-phone');
+  const f = $('np-form');
+  let sent = false;
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    $('np-btn').disabled = true;
+    try {
+      if (!sent) {
+        const res = await api('auth/send-code', { phone: user.phone });
+        sent = true;
+        f.code.hidden = false;
+        f.code.focus();
+        $('np-btn').textContent = 'Подтвердить';
+        $('np-test').hidden = !res.test_code;
+        if (res.test_code) $('np-test').innerHTML = `Тестовый режим, SMS не отправлено. Ваш код: <b>${res.test_code}</b>`;
+        $('np-msg').textContent = '';
+      } else {
+        await api('auth/verify', { phone: user.phone, code: f.code.value });
+        location.reload();
+      }
+    } catch (err) {
+      $('np-msg').textContent = err.message;
+      $('np-msg').className = 'form-msg is-error';
+    } finally { $('np-btn').disabled = false; }
+  });
 }
-form.brand.addEventListener('input', () => {
-  const models = brands[form.brand.value.trim()] || [];
-  $('models').innerHTML = models.map(m => `<option value="${esc(m)}">`).join('');
-});
 
-form.city.insertAdjacentHTML('beforeend', CITIES.map(c => `<option>${c}</option>`).join(''));
+// Справочники: марки и модели, города, кузов, коробка, топливо, привод
+async function loadDicts() {
+  let d;
+  try { d = await api('dictionaries'); } catch (e) { return showMsg('Не удалось загрузить списки: ' + e.message); }
+  brands = d.brands;
+  const opts = list => list.map(v => `<option>${esc(v)}</option>`).join('');
+  form.brand.innerHTML = '<option value="">Выберите марку</option>' + opts(Object.keys(brands));
+  form.city.innerHTML = '<option value="">Выберите город</option>' + opts(d.city);
+  CHOICES.forEach(n => { form[n].innerHTML = '<option value="">Выберите</option>' + opts(d[n]); });
+  fillModels();
+}
+function fillModels() {
+  const models = brands[form.brand.value] || [];
+  form.model.innerHTML = form.brand.value
+    ? '<option value="">Выберите модель</option>' + models.map(m => `<option>${esc(m)}</option>`).join('')
+    : '<option value="">Сначала выберите марку</option>';
+  form.model.disabled = !form.brand.value;
+}
+function keepOption(select, value) {
+  if (value && ![...select.options].some(o => o.value === value)) select.insertAdjacentHTML('beforeend', `<option>${esc(value)}</option>`);
+}
+form.brand.addEventListener('change', () => { fillModels(); updateProgress(); });
+form.brand.addEventListener('input', () => { fillModels(); updateProgress(); });
+// браузер мог сам подставить марку (возврат «назад», обновление страницы) — тогда подгружаем модели при нажатии на поле
+['focus', 'mousedown'].forEach(ev => form.model.addEventListener(ev, () => {
+  if (form.brand.value && form.model.options.length <= 1) fillModels();
+}));
+window.addEventListener('pageshow', () => { if (form.brand.value && form.model.options.length <= 1) fillModels(); });
 
-
-document.querySelectorAll('select[data-choices]').forEach(sel => {
-  sel.innerHTML = '<option value="">Выберите</option>' + CHOICES[sel.name].map(v => `<option>${v}</option>`).join('');
-});
 const thisYear = new Date().getFullYear();
 for (let y = thisYear + 1; y >= 1950; y--) form.year.insertAdjacentHTML('beforeend', `<option>${y}</option>`);
 
@@ -216,7 +257,7 @@ $('photos').addEventListener('click', e => {
 function stepsDone() {
   return {
     car: !!(form.brand.value.trim() && form.model.value.trim() && form.year.value && form.mileage_km.value),
-    specs: Object.keys(CHOICES).every(k => form[k].value),
+    specs: CHOICES.every(k => form[k].value),
     photos: photos.length > 0,
     price: !!(form.price_kzt.value && form.city.value && form.description.value.trim()),
     contacts: true,
@@ -242,7 +283,7 @@ function collect() {
   const f = new FormData(form);
   const num = name => (f.get(name) || '').replace(/\D/g, '');
   return {
-    brand: f.get('brand').trim(), model: f.get('model').trim(), year: num('year'),
+    brand: (f.get('brand') || '').trim(), model: (f.get('model') || '').trim(), year: num('year'),
     mileage_km: num('mileage_km'), price_kzt: num('price_kzt'), city: f.get('city'),
     body_type: f.get('body_type'), gearbox: f.get('gearbox'), fuel: f.get('fuel'), drive: f.get('drive'),
     generation: f.get('generation').trim(), trim_level: f.get('trim_level').trim(),

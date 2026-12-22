@@ -77,7 +77,7 @@ async function renderHeader() {
     <span class="role-badge role-badge--${user.role}">${role.name}</span>
     <div class="profile">
       <button class="profile__btn" type="button" aria-haspopup="menu" aria-expanded="false">
-        <span class="avatar">${esc(user.name[0].toUpperCase())}</span>
+        <span class="avatar">${esc(user.name[0].toUpperCase())}<span class="avatar__dot" data-notif-dot hidden></span></span>
         <span class="profile__name">${esc(user.name)}</span>
         <svg class="profile__arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
       </button>
@@ -85,7 +85,7 @@ async function renderHeader() {
         <div class="profile__info"><strong>${esc(user.name)}</strong><span>${esc(user.phone || user.email)}</span></div>
         <a href="${role.page}" role="menuitem">Личный кабинет</a>
         ${user.role !== 'admin' ? '<a href="buyer.html" role="menuitem">Избранное</a>' : ''}
-        <span class="profile__soon" role="menuitem" aria-disabled="true">Уведомления <em>скоро</em></span>
+        <a href="notifications.html" role="menuitem">Уведомления <span class="counter" data-notif-count hidden></span></a>
         ${user.role === 'seller' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeBuyer()">Режим покупателя</button>' : ''}
         ${user.role === 'buyer' ? '<button type="button" role="menuitem" class="profile__switch" onclick="becomeSeller()">Режим продавца</button>' : ''}
         <button type="button" role="menuitem" class="profile__logout" onclick="logout()">Выйти</button>
@@ -99,13 +99,22 @@ async function renderHeader() {
   btn.addEventListener('click', e => { e.stopPropagation(); setOpen(menu.hidden); });
   document.addEventListener('click', e => { if (!box.contains(e.target)) setOpen(false); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
+  updateNotifCount();
+}
+
+// Счётчик непрочитанных уведомлений в шапке и в меню админки
+async function updateNotifCount() {
+  let unread = 0;
+  try { ({ unread } = await api('notifications')); } catch (e) { return; }
+  document.querySelectorAll('[data-notif-count]').forEach(el => { el.textContent = unread; el.hidden = !unread; });
+  document.querySelectorAll('[data-notif-dot]').forEach(el => { el.hidden = !unread; });
 }
 
 // Заполнить имя, телефон и аватар в кабинете
 function fillUser(user) {
   document.querySelectorAll('[data-user-name]').forEach(el => el.textContent = user.name);
   document.querySelectorAll('[data-user-phone]').forEach(el => el.textContent = user.phone);
-  document.querySelectorAll('[data-user-email]').forEach(el => el.textContent = user.email);
+  document.querySelectorAll('[data-user-email]').forEach(el => el.textContent = user.email || user.phone);
   document.querySelectorAll('[data-user-avatar]').forEach(el => el.textContent = user.name[0].toUpperCase());
   document.querySelectorAll('[data-logout]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); logout(); }));
 }

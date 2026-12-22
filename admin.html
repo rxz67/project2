@@ -18,17 +18,19 @@
       <a href="index.html" class="logo__text">Форвард Авто</a>
       <span class="role-badge role-badge--admin">Администратор</span>
     </div>
-    <a href="#moderation" class="is-active">Модерация <span class="counter counter--dark" id="queue-count-side">0</span></a>
-    <a href="#log">Журнал действий</a>
-    <span class="admin__soon" title="Раздел в разработке">Жалобы <em>скоро</em></span>
-    <span class="admin__soon" title="Раздел в разработке">Пользователи <em>скоро</em></span>
-    <span class="admin__soon" title="Раздел в разработке">Справочники <em>скоро</em></span>
+    <a href="#moderation" class="is-active" data-view="moderation">Модерация <span class="counter counter--dark" id="queue-count-side">0</span></a>
+    <a href="#log" data-view="moderation">Журнал действий</a>
+    <a href="#complaints" data-view="complaints">Жалобы <span class="counter counter--dark" id="complaints-count-side">0</span></a>
+    <a href="#users" data-view="users">Пользователи</a>
+    <a href="#dictionaries" data-view="dictionaries">Справочники</a>
+    <a href="notifications.html">Уведомления <span class="counter counter--dark" data-notif-count hidden></span></a>
     <a href="index.html">На сайт</a>
     <a href="login.html" data-logout>Выйти</a>
     <div class="admin__me"><span class="avatar" data-user-avatar></span><span data-user-email></span></div>
   </nav>
 
   <main class="admin__main">
+   <div class="admin__view" id="view-moderation">
     <div class="admin__head">
       <h1 id="moderation">Модерация</h1>
     </div>
@@ -92,14 +94,133 @@
         </table>
       </div>
     </section>
+   </div>
+
+   <div class="admin__view" id="view-complaints" hidden>
+    <div class="admin__head">
+      <h1 id="complaints">Жалобы</h1>
+    </div>
+    <form class="card users-filter complaints-filter" id="complaints-filter">
+      <label class="field">Статус<select name="status"><option value="open">На рассмотрении</option><option value="closed">Рассмотренные</option><option value="all">Все</option></select></label>
+      <label class="field">Причина<select name="reason" id="c-reasons"><option value="">Все причины</option></select></label>
+      <label class="field">С даты<input type="date" name="date_from"></label>
+      <label class="field">По дату<input type="date" name="date_to"></label>
+    </form>
+    <div class="admin__grid">
+      <div class="card table-box">
+        <table class="table">
+          <thead><tr><th>Объявление</th><th>Причина</th><th>От кого</th><th>Статус</th></tr></thead>
+          <tbody id="complaints-rows"></tbody>
+        </table>
+        <p class="queue-empty" id="complaints-empty" hidden>Жалоб нет</p>
+      </div>
+      <section class="card review" id="complaint-card" hidden>
+        <div class="review__head">
+          <span class="accent review__num" id="c-num"></span>
+          <h2 id="c-title"></h2>
+          <span class="muted" id="c-seller"></span>
+        </div>
+        <img class="review__photo" id="c-photo" alt="">
+        <div class="review__info">
+          <div><span>Причина</span><b id="c-reason"></b></div>
+          <div><span>Жалоб на объявление</span><b id="c-total"></b></div>
+          <div><span>Объявление</span><b id="c-lstatus"></b></div>
+        </div>
+        <p class="ad__status-note" id="c-text"></p>
+        <a class="btn-line" id="c-open" target="_blank">Открыть объявление</a>
+        <div id="c-form">
+          <label class="field">Комментарий<textarea id="c-comment" rows="2" placeholder="Необязательно: что выяснили"></textarea></label>
+        </div>
+        <div class="review__actions" id="c-actions">
+          <button class="btn-o" type="button" data-c-action="close">Нарушения нет</button>
+          <button class="btn-o btn-warn" type="button" data-c-action="block_listing">Заблокировать объявление</button>
+          <button class="btn btn-danger" type="button" data-c-action="block_user">Заблокировать продавца</button>
+        </div>
+        <p class="form-msg" id="c-msg" role="status"></p>
+      </section>
+    </div>
+   </div>
+
+   <div class="admin__view" id="view-dictionaries" hidden>
+    <div class="admin__head">
+      <h1 id="dictionaries">Справочники</h1>
+    </div>
+    <div class="tabs" id="dict-tabs">
+      <button class="tab is-active" type="button" data-kind="brand">Марки и модели</button>
+      <button class="tab" type="button" data-kind="city">Города</button>
+      <button class="tab" type="button" data-kind="body_type">Тип кузова</button>
+      <button class="tab" type="button" data-kind="gearbox">Коробка передач</button>
+      <button class="tab" type="button" data-kind="fuel">Топливо</button>
+      <button class="tab" type="button" data-kind="drive">Привод</button>
+    </div>
+    <p class="muted dict-hint">Скрытые значения не показываются в форме подачи объявления, но остаются у уже поданных объявлений. Удалить можно только значение, которое нигде не используется. Чтобы переименовать, исправьте название прямо в строке и нажмите Enter — новое название получат и все объявления.</p>
+    <div class="admin__grid">
+      <section class="card dict-box" id="dict-main"></section>
+      <section class="card dict-box" id="dict-models" hidden></section>
+    </div>
+   </div>
+
+   <div class="admin__view" id="view-users" hidden>
+    <div class="admin__head">
+      <h1 id="users">Пользователи</h1>
+    </div>
+    <form class="card users-filter" id="users-filter">
+      <label class="field">Поиск<input name="q" placeholder="Имя, телефон, email или № пользователя" autocomplete="off"></label>
+      <label class="field">Роль<select name="role"><option value="">Все</option><option value="buyer">Покупатели</option><option value="seller">Продавцы</option><option value="admin">Администраторы</option></select></label>
+      <label class="field">Статус<select name="state"><option value="">Все</option><option value="active">Активные</option><option value="blocked">Заблокированные</option></select></label>
+    </form>
+    <div class="admin__grid">
+      <div class="card table-box">
+        <table class="table">
+          <thead><tr><th>Пользователь</th><th>Роль</th><th>Объявления</th><th>Жалобы</th><th>Статус</th></tr></thead>
+          <tbody id="users-rows"></tbody>
+        </table>
+        <p class="queue-empty" id="users-empty" hidden>Никого не нашлось — измените поиск или фильтры</p>
+      </div>
+      <section class="card review" id="user-card" hidden>
+        <div class="review__head">
+          <span class="accent review__num" id="u-num"></span>
+          <h2 id="u-name"></h2>
+          <span class="muted" id="u-contacts"></span>
+        </div>
+        <div class="review__info">
+          <div><span>Роль</span><b id="u-role"></b></div>
+          <div><span>Зарегистрирован</span><b id="u-date"></b></div>
+          <div><span>Статус</span><b id="u-state"></b></div>
+        </div>
+        <p class="ad__status-note" id="u-reason" hidden></p>
+        <div class="user-ads" id="u-listings"></div>
+        <div id="u-block-form">
+          <label class="field">Причина блокировки
+            <select id="u-reason-select">
+              <option value="">Выберите причину</option>
+              <option>Мошенничество</option>
+              <option>Многократные нарушения правил</option>
+              <option>Спам и дубликаты объявлений</option>
+              <option>Оскорбления пользователей</option>
+            </select>
+          </label>
+          <label class="field">Комментарий<textarea id="u-comment" rows="2" placeholder="Необязательно"></textarea></label>
+          <p class="muted user-hint">Пользователь выйдет со всех устройств, его опубликованные объявления скроются из каталога. После разблокировки он сможет снова отправить их на проверку.</p>
+        </div>
+        <div class="review__actions">
+          <button class="btn btn-danger" type="button" id="u-block">Заблокировать аккаунт</button>
+          <button class="btn" type="button" id="u-unblock">Разблокировать</button>
+        </div>
+        <p class="form-msg" id="u-msg" role="status"></p>
+      </section>
+    </div>
+   </div>
   </main>
 
 </div>
 <script src="js/auth.js"></script>
 <script>
 //Общие данные
-  const ACTIONS = { publish: 'Опубликовано', return: 'Возвращено', block: 'Заблокировано' };
-  const STATUS_CLASS = { publish: 'status--published', return: 'status--fix', block: 'status--blocked' };
+  const ACTIONS = { publish: 'Опубликовано', return: 'Возвращено', block: 'Заблокировано',
+    block_user: 'Аккаунт заблокирован', unblock_user: 'Аккаунт разблокирован', close_complaint: 'Жалоба закрыта' };
+  const STATUS_CLASS = { publish: 'status--published', return: 'status--fix', block: 'status--blocked',
+    block_user: 'status--blocked', unblock_user: 'status--published', close_complaint: 'status--draft' };
   const money = n => Number(n).toLocaleString('ru-RU').replace(/,/g, ' ');
   let queue = [];
   let selected = 0;
@@ -112,7 +233,279 @@
     document.querySelectorAll('[data-action]').forEach(btn =>
       btn.addEventListener('click', () => decide(btn.dataset.action)));
     await Promise.all([loadQueue(), loadStats(), loadLog()]);
+    initUsers();
+    initComplaints();
+    initDicts();
+    showView();
+    updateNotifCount();
   });
+
+//Разделы админки: #moderation, #log, #users
+  function showView() {
+    const view = { '#users': 'users', '#complaints': 'complaints', '#dictionaries': 'dictionaries' }[location.hash] || 'moderation';
+    document.querySelectorAll('.admin__view').forEach(v => { v.hidden = v.id !== 'view-' + view; });
+    document.querySelectorAll('.admin__side a[href^="#"]').forEach(a => a.classList.toggle('is-active', a.getAttribute('href') === (location.hash || '#moderation')));
+    if (view === 'users') loadUsers();
+    if (view === 'complaints') loadComplaints();
+    if (view === 'dictionaries') loadDicts();
+  }
+  window.addEventListener('hashchange', showView);
+
+//Жалобы
+  const RESOLUTION = { close: 'Нарушения нет', block_listing: 'Объявление заблокировано', block_user: 'Продавец заблокирован' };
+  let complaints = [], complaintId = null;
+
+  function initComplaints() {
+    const f = document.getElementById('complaints-filter');
+    f.addEventListener('submit', e => e.preventDefault());
+    f.addEventListener('change', loadComplaints);
+    document.getElementById('complaints-rows').addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-id]');
+      if (tr) { complaintId = +tr.dataset.id; renderComplaints(); }
+    });
+    document.querySelectorAll('[data-c-action]').forEach(b => b.addEventListener('click', () => resolve(b.dataset.cAction)));
+  }
+
+  async function loadComplaints() {
+    const params = new URLSearchParams(new FormData(document.getElementById('complaints-filter')));
+    let data;
+    try { data = await api('admin/complaints?' + params); } catch (e) {
+      document.getElementById('complaints-rows').innerHTML = `<tr><td colspan="4" class="form-msg is-error">${esc(e.message)}</td></tr>`;
+      return;
+    }
+    complaints = data.complaints;
+    const sel = document.getElementById('c-reasons'), keep = sel.value;
+    sel.innerHTML = '<option value="">Все причины</option>' + data.reasons.map(r => `<option>${esc(r)}</option>`).join('');
+    sel.value = keep;
+    if (!complaints.some(c => c.id === complaintId)) complaintId = complaints.length ? complaints[0].id : null;
+    renderComplaints();
+  }
+
+  function renderComplaints() {
+    document.getElementById('complaints-rows').innerHTML = complaints.map(c => `
+      <tr data-id="${c.id}" class="${c.id === complaintId ? 'is-selected' : ''}">
+        <td><div class="queue-car">${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ''}<div><strong>${esc(c.title)}</strong><small>№ ${c.listing_id}</small></div></div></td>
+        <td>${esc(c.reason)}</td>
+        <td>${esc(c.author)}<small>${c.created_at.slice(0, 10).split('-').reverse().join('.')}</small></td>
+        <td><span class="status ${c.status === 'open' ? 'status--moderation' : 'status--published'}">${c.status === 'open' ? 'Новая' : 'Рассмотрена'}</span></td>
+      </tr>`).join('');
+    document.getElementById('complaints-empty').hidden = complaints.length > 0;
+    const c = complaints.find(x => x.id === complaintId);
+    document.getElementById('complaint-card').hidden = !c;
+    if (c) renderComplaint(c);
+  }
+
+  function renderComplaint(c) {
+    const $ = x => document.getElementById(x);
+    $('c-num').textContent = `Жалоба № ${c.id} · ${c.created_at.slice(0, 16).split(' ')[0].split('-').reverse().join('.')}`;
+    $('c-title').textContent = c.title;
+    $('c-seller').textContent = `Продавец: ${c.seller}${c.seller_blocked ? ' (заблокирован)' : ''} · от: ${c.author}`;
+    $('c-photo').hidden = !c.photo;
+    if (c.photo) $('c-photo').src = c.photo;
+    $('c-reason').textContent = c.reason;
+    $('c-total').textContent = c.listing_complaints;
+    $('c-lstatus').textContent = LSTATUS[c.listing_status] || c.listing_status;
+    $('c-text').textContent = c.status === 'closed'
+      ? `Решение: ${RESOLUTION[c.resolution] || 'рассмотрена'}${c.admin_comment ? '. ' + c.admin_comment : ''}`
+      : (c.comment ? 'Комментарий покупателя: ' + c.comment : 'Покупатель не оставил комментарий');
+    $('c-open').href = 'listing.html?id=' + c.listing_id;
+    const open = c.status === 'open';
+    $('c-form').hidden = !open;
+    $('c-actions').hidden = !open;
+    $('c-comment').value = '';
+    $('c-msg').textContent = '';
+  }
+
+  async function resolve(action) {
+    const c = complaints.find(x => x.id === complaintId);
+    const $ = x => document.getElementById(x);
+    try {
+      await api('admin/complaints/' + c.id, { action, comment: $('c-comment').value });
+      await Promise.all([loadComplaints(), loadStats(), loadLog(), loadQueue()]);
+      $('complaint-card').hidden = false;
+      $('c-msg').textContent = `${c.title}: ${RESOLUTION[action].toLowerCase()}. Остальные жалобы на это объявление тоже закрыты.`;
+      $('c-msg').className = 'form-msg is-ok';
+    } catch (e) {
+      $('c-msg').textContent = e.message;
+      $('c-msg').className = 'form-msg is-error';
+    }
+  }
+
+//Справочники
+  const KIND_TITLE = { brand: 'Марки', model: 'Модели', city: 'Города', body_type: 'Тип кузова', gearbox: 'Коробка передач', fuel: 'Топливо', drive: 'Привод' };
+  let dictItems = [], dictKind = 'brand', brandId = null;
+
+  function initDicts() {
+    document.getElementById('dict-tabs').addEventListener('click', e => {
+      const tab = e.target.closest('[data-kind]');
+      if (!tab) return;
+      dictKind = tab.dataset.kind;
+      document.querySelectorAll('#dict-tabs .tab').forEach(t => t.classList.toggle('is-active', t === tab));
+      renderDicts();
+    });
+    ['dict-main', 'dict-models'].forEach(id => {
+      const box = document.getElementById(id);
+      box.addEventListener('click', onDictClick);
+      box.addEventListener('submit', onDictSubmit);
+    });
+  }
+
+  async function loadDicts() {
+    dictItems = (await api('admin/dictionaries')).items;
+    const brandsList = dictItems.filter(i => i.kind === 'brand');
+    if (!brandsList.some(b => b.id === brandId)) brandId = brandsList.length ? brandsList[0].id : null;
+    renderDicts();
+  }
+
+  function dictBox(kind, parentId, title) {
+    const items = dictItems.filter(i => i.kind === kind && (kind !== 'model' || i.parent_id === parentId));
+    const rows = items.map(i => {
+      const modelsCount = kind === 'brand' ? dictItems.filter(m => m.kind === 'model' && m.parent_id === i.id).length : 0;
+      const sel = kind === 'brand' && i.id === brandId ? ' is-selected' : '';
+      return `<li class="dict-row${i.is_active ? '' : ' is-off'}${sel}" data-id="${i.id}">
+        <form class="dict-rename" data-id="${i.id}"><input name="name" value="${esc(i.name)}" maxlength="40" aria-label="Название"></form>
+        <span class="muted dict-used">${i.used} объявл.${kind === 'brand' ? ` · ${modelsCount} моделей` : ''}</span>
+        ${kind === 'brand' ? `<button class="btn-line" type="button" data-open="${i.id}">Модели →</button>` : ''}
+        <button class="btn-line" type="button" data-toggle="${i.id}">${i.is_active ? 'Скрыть' : 'Показать'}</button>
+        ${i.used || modelsCount ? '' : `<button class="btn-line dict-del" type="button" data-del="${i.id}" aria-label="Удалить">✕</button>`}
+      </li>`;
+    }).join('');
+    return `<h2>${title}</h2>
+      <form class="dict-add" data-kind="${kind}" data-parent="${parentId || 0}">
+        <input name="name" maxlength="40" placeholder="Новое значение" required>
+        <button class="btn btn-sm" type="submit">Добавить</button>
+      </form>
+      <p class="form-msg dict-msg"></p>
+      <ul class="dict-list">${rows || '<li class="muted">Пока пусто</li>'}</ul>`;
+  }
+
+  function renderDicts() {
+    const main = document.getElementById('dict-main'), models = document.getElementById('dict-models');
+    main.innerHTML = dictBox(dictKind, 0, KIND_TITLE[dictKind]);
+    const brand = dictItems.find(i => i.id === brandId);
+    models.hidden = dictKind !== 'brand' || !brand;
+    if (!models.hidden) models.innerHTML = dictBox('model', brandId, `Модели ${esc(brand.name)}`);
+  }
+
+  function dictMsg(box, text, ok) {
+    const m = box.querySelector('.dict-msg');
+    m.textContent = text;
+    m.className = 'form-msg dict-msg ' + (ok ? 'is-ok' : 'is-error');
+  }
+
+  async function onDictClick(e) {
+    const box = e.currentTarget;
+    const t = e.target.closest('[data-open], [data-toggle], [data-del]');
+    if (!t) return;
+    if (t.dataset.open) { brandId = +t.dataset.open; renderDicts(); return; }
+    const id = +(t.dataset.toggle || t.dataset.del);
+    const item = dictItems.find(i => i.id === id);
+    try {
+      if (t.dataset.toggle) await api(`admin/dictionaries/${id}`, { is_active: !item.is_active });
+      else await api(`admin/dictionaries/${id}/delete`, {});
+      await loadDicts();
+    } catch (err) { dictMsg(box, err.message); }
+  }
+
+  async function onDictSubmit(e) {
+    e.preventDefault();
+    const box = e.currentTarget, f = e.target, name = f.name.value.trim();
+    try {
+      if (f.classList.contains('dict-add')) {
+        await api('admin/dictionaries', { kind: f.dataset.kind, parent_id: +f.dataset.parent, name });
+        await loadDicts();
+        dictMsg(document.getElementById(box.id), `«${name}» добавлено`, true);
+      } else {
+        await api(`admin/dictionaries/${f.dataset.id}`, { name });
+        await loadDicts();
+        dictMsg(document.getElementById(box.id), `Сохранено: «${name}». Объявления тоже обновлены.`, true);
+      }
+    } catch (err) { dictMsg(box, err.message); }
+  }
+
+//Пользователи
+  const ROLE = { buyer: 'Покупатель', seller: 'Продавец', admin: 'Администратор' };
+  const LSTATUS = { draft: 'Черновик', moderation: 'На модерации', published: 'Опубликовано', needs_fix: 'Требует исправлений',
+    withdrawn: 'Снято', sold: 'Продано', blocked: 'Заблокировано' };
+  let users = [], userId = null, searchTimer;
+
+  function initUsers() {
+    const f = document.getElementById('users-filter');
+    f.addEventListener('submit', e => e.preventDefault());
+    f.addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadUsers, 250); });
+    document.getElementById('u-block').addEventListener('click', () => setBlocked(true));
+    document.getElementById('u-unblock').addEventListener('click', () => setBlocked(false));
+    document.getElementById('users-rows').addEventListener('click', e => {
+      const tr = e.target.closest('tr[data-id]');
+      if (tr) { userId = +tr.dataset.id; renderUsers(); openUser(userId); }
+    });
+  }
+
+  async function loadUsers() {
+    const params = new URLSearchParams(new FormData(document.getElementById('users-filter')));
+    try {
+      users = (await api('admin/users?' + params)).users;
+    } catch (e) {
+      document.getElementById('users-rows').innerHTML = `<tr><td colspan="5" class="form-msg is-error">${esc(e.message)}</td></tr>`;
+      return;
+    }
+    if (!users.some(u => u.id === userId)) userId = users.length ? users[0].id : null;
+    renderUsers();
+    if (userId) openUser(userId); else document.getElementById('user-card').hidden = true;
+  }
+
+  function renderUsers() {
+    document.getElementById('users-rows').innerHTML = users.map(u => `
+      <tr data-id="${u.id}" class="${u.id === userId ? 'is-selected' : ''}">
+        <td><strong>${esc(u.name)}</strong><small>ID ${u.id} · ${esc(u.phone)}</small></td>
+        <td>${ROLE[u.role]}</td>
+        <td>${u.published} / ${u.listings}<small>опубл. / всего</small></td>
+        <td>${u.complaints ? `<span class="accent">${u.complaints}</span>` : '<span class="muted">0</span>'}</td>
+        <td><span class="status ${u.is_blocked ? 'status--blocked' : 'status--published'}">${u.is_blocked ? 'Заблокирован' : 'Активен'}</span></td>
+      </tr>`).join('');
+    document.getElementById('users-empty').hidden = users.length > 0;
+  }
+
+  async function openUser(id) {
+    const { user: u, listings } = await api('admin/users/' + id);
+    const $ = x => document.getElementById(x);
+    $('user-card').hidden = false;
+    $('u-num').textContent = `ID ${u.id}`;
+    $('u-name').textContent = u.name;
+    $('u-contacts').textContent = [u.phone, u.email].filter(Boolean).join(' · ');
+    $('u-role').textContent = ROLE[u.role];
+    $('u-date').textContent = u.created_at.slice(0, 10).split('-').reverse().join('.');
+    $('u-state').textContent = u.is_blocked ? 'Заблокирован' : 'Активен';
+    $('u-reason').textContent = u.is_blocked ? 'Причина блокировки: ' + (u.block_reason || '—') : '';
+    $('u-reason').hidden = !u.is_blocked;
+    $('u-listings').innerHTML = listings.length
+      ? '<strong class="muted">Объявления</strong>' + listings.map(l =>
+          `<a class="user-ad" href="listing.html?id=${l.id}" target="_blank"><span>${esc(l.title)} <small>№ ${l.id}</small></span><span class="muted">${LSTATUS[l.status] || l.status}</span></a>`).join('')
+      : '<span class="muted">Объявлений нет</span>';
+    const isAdmin = u.role === 'admin';
+    $('u-block-form').hidden = isAdmin || !!u.is_blocked;
+    $('u-block').hidden = isAdmin || !!u.is_blocked;
+    $('u-unblock').hidden = isAdmin || !u.is_blocked;
+    $('u-reason-select').value = '';
+    $('u-comment').value = '';
+    $('u-msg').textContent = isAdmin ? 'Администратора заблокировать нельзя.' : '';
+    $('u-msg').className = 'form-msg';
+  }
+
+  async function setBlocked(block) {
+    const $ = x => document.getElementById(x);
+    const name = (users.find(u => u.id === userId) || {}).name;
+    try {
+      await api(`admin/users/${userId}/${block ? 'block' : 'unblock'}`,
+        block ? { reason: $('u-reason-select').value, comment: $('u-comment').value } : {});
+      await Promise.all([loadUsers(), loadLog(), loadQueue(), loadStats()]);
+      $('u-msg').textContent = `${name}: ${block ? 'аккаунт заблокирован' : 'аккаунт разблокирован'}`;
+      $('u-msg').className = 'form-msg is-ok';
+    } catch (e) {
+      $('u-msg').textContent = e.message;
+      $('u-msg').className = 'form-msg is-error';
+    }
+  }
 
   async function loadQueue() {
     queue = (await api('admin/queue')).queue;
@@ -126,6 +519,7 @@
     document.getElementById('queue-count-side').textContent = s.queue;
     document.getElementById('done-count').textContent = s.today;
     document.querySelector('[data-users-count]').textContent = s.users;
+    document.getElementById('complaints-count-side').textContent = s.complaints;
   }
 
   async function loadLog() {
@@ -133,7 +527,7 @@
     const tbody = document.getElementById('log-rows');
     tbody.innerHTML = log.length ? log.map(r => `
       <tr><td class="muted">${esc(r.created_at.slice(0, 16))}</td><td>${esc(r.admin)}</td>
-      <td>${esc(r.title)}<small>№ ${r.listing_id}</small></td>
+      <td>${r.listing_id ? `${esc(r.title)}<small>№ ${r.listing_id}</small>` : `Пользователь ${esc(r.user_name || '')}<small>ID ${r.user_id}</small>`}</td>
       <td><span class="status ${STATUS_CLASS[r.action]}">${ACTIONS[r.action]}</span></td>
       <td class="muted">${esc([r.reason, r.comment].filter(Boolean).join('. ') || '—')}</td></tr>`).join('')
       : '<tr><td colspan="5" class="muted">Пока нет действий</td></tr>';

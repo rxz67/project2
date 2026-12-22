@@ -51,6 +51,8 @@ def hash_password(password: str) -> str:
 
 def check_password(password: str, stored: str) -> bool:
     """Считает хеш введённого пароля с той же солью и сравнивает."""
+    if not stored:          # аккаунт создан по телефону, пароля у него нет
+        return False
     try:
         _, iterations, salt, digest = stored.split('$')
     except ValueError:
@@ -69,6 +71,8 @@ def db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute('PRAGMA foreign_keys = ON')
+    # встроенный lower() в SQLite не знает русских букв — берём его из Python
+    conn.create_function('py_lower', 1, lambda v: v.lower() if isinstance(v, str) else v, deterministic=True)
     return conn
 
 
@@ -145,11 +149,19 @@ def migrate(conn):
     for name, sql_type in LISTING_COLUMNS.items():
         if name not in have:
             conn.execute(f'ALTER TABLE listings ADD COLUMN {name} {sql_type}')
+    have_u = {row['name'] for row in conn.execute('PRAGMA table_info(users)')}
+    if 'block_reason' not in have_u:
+        conn.execute('ALTER TABLE users ADD COLUMN block_reason TEXT')
+    if 'phone_verified' not in have_u:
+        conn.execute('ALTER TABLE users ADD COLUMN phone_verified INTEGER NOT NULL DEFAULT 0')
+    have_c = {row['name'] for row in conn.execute('PRAGMA table_info(complaints)')}
+    if 'resolution' not in have_c:
+        conn.execute('ALTER TABLE complaints ADD COLUMN resolution TEXT')
+        conn.execute('ALTER TABLE complaints ADD COLUMN admin_comment TEXT')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_listings_brand ON listings (brand, model)')
     conn.execute('CREATE INDEX IF NOT EXISTS idx_listings_price ON listings (price_kzt)')
     if conn.execute('SELECT 1 FROM listings WHERE brand IS NOT NULL LIMIT 1').fetchone():
-        return   # каталог уже заполнен
-    # характеристики для уже существующих объявлений (по названию)
+        return
     for row in conn.execute('SELECT id, title FROM listings').fetchall():
         model = next((m for m in CARS if m in row['title']), None)
         if model:
@@ -158,7 +170,6 @@ def migrate(conn):
                                         gear, fuel, drive, color, engine, DESCRIPTION, row['id']))
     sellers = {row['name']: row['id'] for row in conn.execute("SELECT id, name FROM users WHERE role = 'seller'")}
     owners = list(sellers.values())
-    # без фото — пораньше, с фото — посвежее (они первыми на главной)
     for i, (brand, model, year, price, km, city, body, gear, fuel, drive) in enumerate(CATALOG_EXTRA):
         when = f'-{10 + i} days'
         conn.execute(SQL_EXTRA, (owners[i % len(owners)], f'{brand} {model}, {year}', price, km, city, brand, model,
@@ -172,12 +183,10 @@ def migrate(conn):
         conn.execute(SQL_PHOTO, (sellers.get(owner, owners[0]), title, price, km, city, photo,
                                  brand, model, year, body, gear, fuel, drive, color, engine, DESCRIPTION, i % 2,
                                  views, when, when))
-    # проданное объявление: по прямой ссылке видно «Продано», телефон скрыт
+
     conn.execute(SQL_SOLD, (owners[0], DESCRIPTION))
     print('Каталог заполнен тестовыми объявлениями')
 
-
-# Фото для объявлений без фото (файлы в папке img)
 MODEL_PHOTOS = {
     'Corolla': 'img/corolla.jpg', 'Accent': 'img/accent.jpg', 'RAV4': 'img/rav4.jpg',
     'Highlander': 'img/highlander.jpg', 'Sportage': 'img/sportage.jpg', 'Tiguan': 'img/tiguan.jpg',
@@ -200,8 +209,11 @@ def init_db():
         conn.executescript(SCHEMA_PATH.read_text(encoding='utf-8'))
         if not first_run:
             add_withdrawn_status(conn)
+            upgrade_admin_log(conn)
+            upgrade_users(conn)
             migrate(conn)       # обновить старую базу до новой структуры
             assign_photos(conn)
+            seed_dictionaries(conn)
             return
         # Администратор (зарегистрироваться админом через сайт нельзя)
         users = [
@@ -231,6 +243,7 @@ def init_db():
                          (ids[owner], title, price, km, city, photo, is_change, note))
         migrate(conn)
         assign_photos(conn)
+        seed_dictionaries(conn)
     print('База данных создана:', DB_PATH)
 
 
@@ -247,8 +260,15 @@ CHOICES = {
 }
 
 
-def check_listing(data):
-    """Проверяет поля формы. Возвращает (поля для INSERT, None) или (None, текст ошибки)."""
+def check_listing(data, conn=None, keep=None):
+    """Проверяет поля формы. Возвращает (поля для INSERT, None) или (None, текст ошибки).
+    Значения сверяются со справочниками; keep — прежние значения объявления (их можно оставить,
+    даже если администратор потом скрыл это значение в справочнике)."""
+    keep = keep or {}
+    lists = dictionaries(conn) if conn else {'city': CITIES, **CHOICES, 'brands': None}
+
+    def allowed(name, value, values):
+        return value in values or (value and keep.get(name) == value)
     def text(name, limit):
         return ' '.join(str(data.get(name) or '').split())[:limit]
 
@@ -270,13 +290,19 @@ def check_listing(data):
     if price is None or not 100_000 <= price <= 2_000_000_000:
         return None, 'Цена — от 100 000 до 2 000 000 000 ₸'
     city = text('city', 40)
-    if city not in CITIES:
+    brands = lists['brands']
+    if brands is not None:
+        if not allowed('brand', brand, brands):
+            return None, 'Выберите марку из списка'
+        if not allowed('model', model, brands.get(brand, [])):
+            return None, 'Выберите модель из списка'
+    if not allowed('city', city, lists['city']):
         return None, 'Выберите город из списка'
     fields = {'user_id': None, 'title': f'{brand} {model}, {year}', 'brand': brand, 'model': model, 'year': year,
               'mileage_km': km, 'price_kzt': price, 'city': city}
-    for name, allowed in CHOICES.items():
+    for name in CHOICES:
         value = text(name, 20)
-        if value not in allowed:
+        if not allowed(name, value, lists[name]):
             return None, 'Выберите тип кузова, коробку, топливо и привод'
         fields[name] = value
     volume, power = text('volume', 4).replace(',', '.'), number('power')
@@ -480,6 +506,165 @@ def describe_change(row, fields, old_gallery, new_gallery):
     return lines
 
 
+def upgrade_admin_log(conn):
+    """Старая база: журнал хранил только действия с объявлениями.
+    Добавляем действия с пользователями и жалобами (SQLite меняет CHECK только пересозданием таблицы)."""
+    cols = [r['name'] for r in conn.execute('PRAGMA table_info(admin_log)')]
+    if 'target_user_id' in cols:
+        return
+    conn.commit()
+    conn.execute('PRAGMA foreign_keys = OFF')
+    conn.executescript('''BEGIN;
+        CREATE TABLE admin_log_new (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_id        INTEGER NOT NULL REFERENCES users (id),
+            listing_id      INTEGER REFERENCES listings (id) ON DELETE CASCADE,
+            target_user_id  INTEGER REFERENCES users (id) ON DELETE CASCADE,
+            action          TEXT    NOT NULL CHECK (action IN ('publish', 'return', 'block',
+                                    'block_user', 'unblock_user', 'close_complaint')),
+            reason          TEXT,
+            comment         TEXT,
+            created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+        );
+        INSERT INTO admin_log_new (id, admin_id, listing_id, action, reason, comment, created_at)
+            SELECT id, admin_id, listing_id, action, reason, comment, created_at FROM admin_log;
+        DROP TABLE admin_log;
+        ALTER TABLE admin_log_new RENAME TO admin_log;
+        COMMIT;''')
+    conn.execute('PRAGMA foreign_keys = ON')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_admin_log_date ON admin_log (created_at)')
+    print('База обновлена: журнал действий хранит действия с пользователями')
+
+
+def block_account(conn, target_id, text):
+    """Заблокировать аккаунт: выход со всех устройств, объявления скрываются из каталога (ТЗ, п. 5)."""
+    conn.execute('UPDATE users SET is_blocked = 1, block_reason = ? WHERE id = ?', (text, target_id))
+    conn.execute('DELETE FROM sessions WHERE user_id = ?', (target_id,))
+    for (lid,) in conn.execute("SELECT id FROM listings WHERE user_id = ? AND status IN ('published', 'moderation')",
+                               (target_id,)).fetchall():
+        apply_change(conn, lid)
+        conn.execute("UPDATE listings SET status = 'withdrawn' WHERE id = ?", (lid,))
+
+
+# ---------- справочники: марки, модели, города, кузова, коробки, топливо, привод ----------
+DICT_KINDS = {          # вид справочника → поле объявления
+    'brand': 'brand', 'model': 'model', 'city': 'city', 'body_type': 'body_type',
+    'gearbox': 'gearbox', 'fuel': 'fuel', 'drive': 'drive',
+}
+
+
+def seed_dictionaries(conn):
+    """Один раз заполнить справочники: из прежних списков в коде и из уже поданных объявлений."""
+    if conn.execute('SELECT 1 FROM dict_items LIMIT 1').fetchone():
+        return
+    add = 'INSERT OR IGNORE INTO dict_items (kind, parent_id, name) VALUES (?, ?, ?)'
+    for city in CITIES:
+        conn.execute(add, ('city', 0, city))
+    for kind, values in CHOICES.items():
+        for value in values:
+            conn.execute(add, (kind, 0, value))
+    pairs = {(spec[0], model) for model, spec in CARS.items()}
+    pairs |= {(r[0], r[1]) for r in conn.execute('SELECT DISTINCT brand, model FROM listings WHERE brand IS NOT NULL AND model IS NOT NULL')}
+    for brand, model in sorted(pairs):
+        conn.execute(add, ('brand', 0, brand))
+        brand_id = conn.execute("SELECT id FROM dict_items WHERE kind = 'brand' AND name = ?", (brand,)).fetchone()[0]
+        conn.execute(add, ('model', brand_id, model))
+    for kind in ('city', 'body_type', 'gearbox', 'fuel', 'drive'):      # значения из старых объявлений тоже сохраняем
+        for (value,) in conn.execute(f'SELECT DISTINCT {kind} FROM listings WHERE {kind} IS NOT NULL').fetchall():
+            conn.execute(add, (kind, 0, value))
+
+
+def dictionaries(conn):
+    """Активные значения справочников — для формы подачи и проверки на сервере."""
+    out = {kind: [] for kind in ('city', 'body_type', 'gearbox', 'fuel', 'drive')}
+    for r in conn.execute("SELECT kind, name FROM dict_items WHERE is_active = 1 AND kind IN "
+                          "('city', 'body_type', 'gearbox', 'fuel', 'drive') ORDER BY kind, position, name"):
+        out[r['kind']].append(r['name'])
+    brands = {}
+    for r in conn.execute('''SELECT b.name AS brand, m.name AS model FROM dict_items b
+                             LEFT JOIN dict_items m ON m.parent_id = b.id AND m.kind = 'model' AND m.is_active = 1
+                             WHERE b.kind = 'brand' AND b.is_active = 1 ORDER BY b.name, m.name'''):
+        brands.setdefault(r['brand'], [])
+        if r['model']:
+            brands[r['brand']].append(r['model'])
+    out['brands'] = brands
+    return out
+
+
+# ---------- уведомления ----------
+def notify(conn, user_ids, text, link=None):
+    """Уведомление в личный кабинет (ТЗ, п. 5: результаты модерации, причины возврата и блокировки)."""
+    for uid in {u for u in user_ids if u}:
+        conn.execute('INSERT INTO notifications (user_id, text, link) VALUES (?, ?, ?)', (uid, text[:300], link))
+
+
+def notify_admins(conn, text, link='admin.html'):
+    notify(conn, [r[0] for r in conn.execute("SELECT id FROM users WHERE role = 'admin'")], text, link)
+
+
+def notify_favorites(conn, listing_id, text, skip=None):
+    """Всем, у кого объявление в избранном."""
+    ids = [r[0] for r in conn.execute('SELECT user_id FROM favorites WHERE listing_id = ?', (listing_id,))]
+    notify(conn, [i for i in ids if i != skip], text, f'listing.html?id={listing_id}')
+
+
+def listing_title(conn, listing_id):
+    row = conn.execute('SELECT title, user_id FROM listings WHERE id = ?', (listing_id,)).fetchone()
+    return (f'«{row["title"]}»', row['user_id']) if row else ('', None)
+
+
+# ---------- вход по номеру телефона с одноразовым кодом (ТЗ, п. 3 и 6) ----------
+# Пока SMS-сервис не подключён, сайт работает в тестовом режиме: код печатается в терминале
+# и показывается на странице. Для боевого режима задайте переменную SMS_API_KEY
+# и допишите отправку в send_sms() (например, через Mobizon или SMSC.kz).
+SMS_API_KEY = os.environ.get('SMS_API_KEY')
+CODE_TTL_MIN = 5          # сколько минут живёт код
+CODE_ATTEMPTS = 5         # сколько раз можно ошибиться
+CODES_PER_HOUR = 5        # сколько кодов в час на один номер
+
+
+def normalize_phone(raw):
+    """+7 (701) 234-56-78, 87012345678, 7012345678 → +77012345678. Только казахстанские мобильные."""
+    digits = ''.join(ch for ch in str(raw or '') if ch.isdigit())
+    if len(digits) == 10:
+        digits = '7' + digits
+    if len(digits) == 11 and digits[0] in '78':
+        digits = '7' + digits[1:]
+    if len(digits) != 11 or digits[1] != '7':
+        return None
+    return '+' + digits
+
+
+def send_sms(phone, text):
+    """Отправка SMS. В тестовом режиме только печатает код в терминал сервера."""
+    if not SMS_API_KEY:
+        print(f'[ТЕСТОВЫЙ РЕЖИМ] SMS на {phone}: {text}')
+        return
+    raise NotImplementedError('Подключите SMS-сервис: отправьте text на phone через его API')
+
+
+def upgrade_users(conn):
+    """Старая база: email и пароль были обязательными. При входе по телефону их может не быть.
+    SQLite меняет NOT NULL только пересозданием таблицы."""
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()[0]
+    if not re.search(r'email\s+TEXT\s+NOT NULL', sql):
+        return
+    new_sql = re.sub(r'email\s+TEXT\s+NOT NULL\s+UNIQUE', 'email TEXT UNIQUE', sql)
+    new_sql = re.sub(r'password_hash\s+TEXT\s+NOT NULL', 'password_hash TEXT', new_sql)
+    new_sql = new_sql.replace('CREATE TABLE users', 'CREATE TABLE users_new', 1)
+    cols = ', '.join(r['name'] for r in conn.execute('PRAGMA table_info(users)'))
+    conn.commit()
+    conn.execute('PRAGMA foreign_keys = OFF')
+    conn.executescript(f'''BEGIN;
+        {new_sql};
+        INSERT INTO users_new ({cols}) SELECT {cols} FROM users;
+        DROP TABLE users;
+        ALTER TABLE users_new RENAME TO users;
+        COMMIT;''')
+    conn.execute('PRAGMA foreign_keys = ON')
+    print('База обновлена: вход по номеру телефона')
+
+
 SORTS = {
     'date': 'l.published_at DESC, l.id DESC',
     'price_asc': 'l.price_kzt ASC',
@@ -530,7 +715,8 @@ def search_listings(conn, q):
 
 
 def public_user(row):
-    return {'id': row['id'], 'name': row['name'], 'phone': row['phone'], 'email': row['email'], 'role': row['role']}
+    return {'id': row['id'], 'name': row['name'], 'phone': row['phone'], 'email': row['email'], 'role': row['role'],
+            'phone_verified': bool(row['phone_verified'])}
 
 
 # ===================== HTTP =====================
@@ -603,6 +789,64 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error('Неверный запрос')
 
             # --- регистрация ---
+            # --- вход по телефону: шаг 1, отправить код ---
+            if (method, path) == ('POST', '/api/auth/send-code'):
+                phone = normalize_phone(data.get('phone'))
+                if not phone:
+                    return self.error('Введите казахстанский номер: +7 7XX XXX XX XX')
+                last = conn.execute("SELECT created_at FROM auth_codes WHERE phone = ? AND created_at > datetime('now', 'localtime', '-1 minute')",
+                                    (phone,)).fetchone()
+                if last:
+                    return self.error('Код уже отправлен. Новый можно запросить через минуту', 429)
+                per_hour = conn.execute("SELECT COUNT(*) FROM auth_codes WHERE phone = ? AND created_at > datetime('now', 'localtime', '-1 hour')",
+                                        (phone,)).fetchone()[0]
+                ip = self.client_address[0]
+                per_ip = conn.execute("SELECT COUNT(*) FROM auth_codes WHERE ip = ? AND created_at > datetime('now', 'localtime', '-1 hour')",
+                                      (ip,)).fetchone()[0]
+                if per_hour >= CODES_PER_HOUR or per_ip >= 20:
+                    return self.error('Слишком много запросов кода. Попробуйте через час', 429)
+                code = f'{secrets.randbelow(1_000_000):06d}'
+                conn.execute('UPDATE auth_codes SET used = 1 WHERE phone = ? AND used = 0', (phone,))   # старые коды больше не действуют
+                conn.execute(f"INSERT INTO auth_codes (phone, code_hash, ip, expires_at) VALUES (?, ?, ?, datetime('now', 'localtime', '+{CODE_TTL_MIN} minutes'))",
+                             (phone, hashlib.sha256(code.encode()).hexdigest(), ip))
+                send_sms(phone, f'Форвард Авто: код входа {code}. Никому его не сообщайте')
+                answer = {'ok': True, 'phone': phone, 'ttl_min': CODE_TTL_MIN,
+                          'is_new': not conn.execute('SELECT 1 FROM users WHERE phone = ?', (phone,)).fetchone()}
+                if not SMS_API_KEY:
+                    answer['test_code'] = code      # только в тестовом режиме, без SMS-сервиса
+                return self.send_json(answer)
+
+            # --- вход по телефону: шаг 2, проверить код (и создать аккаунт, если номер новый) ---
+            if (method, path) == ('POST', '/api/auth/verify'):
+                phone = normalize_phone(data.get('phone'))
+                code = ''.join(ch for ch in str(data.get('code') or '') if ch.isdigit())
+                rec = conn.execute("SELECT * FROM auth_codes WHERE phone = ? AND used = 0 AND expires_at > datetime('now', 'localtime') "
+                                   'ORDER BY id DESC LIMIT 1', (phone,)).fetchone() if phone else None
+                if not rec:
+                    return self.error('Код устарел или не запрошен. Запросите новый')
+                if rec['attempts'] >= CODE_ATTEMPTS:
+                    return self.error('Слишком много неверных попыток. Запросите новый код', 429)
+                if not hmac.compare_digest(rec['code_hash'], hashlib.sha256(code.encode()).hexdigest()):
+                    conn.execute('UPDATE auth_codes SET attempts = attempts + 1 WHERE id = ?', (rec['id'],))
+                    left = CODE_ATTEMPTS - rec['attempts'] - 1
+                    return self.error(f'Неверный код. Осталось попыток: {left}' if left else 'Неверный код. Запросите новый', 400)
+                row = conn.execute('SELECT * FROM users WHERE phone = ?', (phone,)).fetchone()
+                if not row:
+                    name = ' '.join(str(data.get('name') or '').split())[:60]
+                    role = data.get('role')
+                    if not name or role not in ('buyer', 'seller'):     # код верный — осталось представиться
+                        return self.send_json({'need_profile': True})
+                    cur = conn.execute('INSERT INTO users (name, phone, role, phone_verified) VALUES (?, ?, ?, 1)',
+                                       (name, phone, role))
+                    row = conn.execute('SELECT * FROM users WHERE id = ?', (cur.lastrowid,)).fetchone()
+                elif row['is_blocked']:
+                    why = f": {row['block_reason']}" if row['block_reason'] else ''
+                    return self.error(f'Аккаунт заблокирован{why}. Если это ошибка, напишите в поддержку', 403)
+                conn.execute('UPDATE auth_codes SET used = 1 WHERE id = ?', (rec['id'],))
+                conn.execute('UPDATE users SET phone_verified = 1 WHERE id = ?', (row['id'],))
+                row = conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
+                return self.send_json({'user': public_user(row)}, 200, [self.start_session(conn, row['id'])])
+
             if (method, path) == ('POST', '/api/register'):
                 name = (data.get('name') or '').strip()
                 phone = ''.join(ch for ch in data.get('phone') or '' if ch.isdigit() or ch == '+')
@@ -632,7 +876,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not row or not check_password(data.get('password') or '', row['password_hash']):
                     return self.error('Неверный логин или пароль', 401)
                 if row['is_blocked']:
-                    return self.error('Аккаунт заблокирован', 403)
+                    why = f": {row['block_reason']}" if row['block_reason'] else ''
+                    return self.error(f'Аккаунт заблокирован{why}. Если это ошибка, напишите в поддержку', 403)
                 return self.send_json({'user': public_user(row)}, 200, [self.start_session(conn, row['id'])])
 
             # --- выход ---
@@ -670,6 +915,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json(search_listings(conn, parse_qs(urlparse(self.path).query)))
 
             # --- значения для фильтров (только то, что есть в опубликованных объявлениях) ---
+            if (method, path) == ('GET', '/api/dictionaries'):      # списки для формы подачи объявления
+                return self.send_json(dictionaries(conn))
+
             if (method, path) == ('GET', '/api/filters'):
                 rows = conn.execute("SELECT DISTINCT brand, model FROM listings "
                                     "WHERE status = 'published' AND brand IS NOT NULL ORDER BY brand, model").fetchall()
@@ -734,11 +982,13 @@ class Handler(BaseHTTPRequestHandler):
             if (method, path) == ('POST', '/api/listings'):
                 if user['role'] != 'seller':
                     return self.error('Подавать объявления может только продавец', 403)
+                if not user['phone_verified']:      # ТЗ: объявление — после подтверждения телефона
+                    return self.error('Подтвердите номер телефона, чтобы разместить объявление', 403)
                 recent = conn.execute("SELECT COUNT(*) FROM listings WHERE user_id = ? "
                                       "AND created_at > datetime('now', 'localtime', '-1 day')", (user['id'],)).fetchone()[0]
                 if recent >= 10:
                     return self.error('Не больше 10 объявлений в сутки', 429)
-                fields, problem = check_listing(data)
+                fields, problem = check_listing(data, conn)
                 if problem:
                     return self.error(problem)
                 fields['user_id'] = user['id']
@@ -769,6 +1019,8 @@ class Handler(BaseHTTPRequestHandler):
                                  (listing_id, rel, pos))
                     if pos == 0:
                         conn.execute('UPDATE listings SET photo = ? WHERE id = ?', (rel, listing_id))
+                if not draft:
+                    notify_admins(conn, f"Новое объявление на проверке: «{fields['title']}»")
                 return self.send_json({'id': listing_id, 'status': 'draft' if draft else 'moderation'}, 201)
 
             # --- продавец: снять, продано, вернуть, отправить на проверку ---
@@ -794,6 +1046,8 @@ class Handler(BaseHTTPRequestHandler):
                 sources, new_status = allowed[action]
                 if row['status'] not in sources:
                     return self.error('Это действие недоступно для объявления в текущем статусе', 409)
+                if new_status == 'moderation' and not user['phone_verified']:
+                    return self.error('Подтвердите номер телефона, чтобы разместить объявление', 403)
                 if action == 'submit' and (not row['photo'] or not row['description']):
                     return self.error('Перед отправкой добавьте фото и описание — откройте «Редактировать»')
                 if action == 'withdraw':
@@ -801,6 +1055,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif action == 'sold':
                     drop_change(conn, listing_id, keep=set(gallery(conn, listing_id, row['photo'])))
                 conn.execute('UPDATE listings SET status = ? WHERE id = ?', (new_status, listing_id))
+                if new_status == 'moderation':
+                    notify_admins(conn, f"Объявление снова на проверке: «{row['title']}»")
+                if row['status'] == 'published' and action == 'sold':
+                    notify_favorites(conn, listing_id, f"Автомобиль из избранного продан: «{row['title']}»")
+                elif row['status'] == 'published' and action == 'withdraw':
+                    notify_favorites(conn, listing_id, f"Объявление из избранного снято с публикации: «{row['title']}»")
                 return self.send_json({'ok': True, 'status': new_status})
 
             # --- продавец: редактирование своего объявления ---
@@ -817,7 +1077,7 @@ class Handler(BaseHTTPRequestHandler):
                 if row['status'] == 'published':
                     # цена и город меняются сразу; остальное — отдельной версией на проверку,
                     # а покупатели до одобрения видят прежнюю (ТЗ, п. 4.2)
-                    fields, problem = check_listing(data)
+                    fields, problem = check_listing(data, conn, keep=dict(row))
                     if problem:
                         return self.error(problem)
                     fields.pop('user_id')
@@ -832,6 +1092,9 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(problem)
                     conn.execute('UPDATE listings SET price_kzt = ?, city = ? WHERE id = ?',
                                  (fields['price_kzt'], fields['city'], listing_id))
+                    if fields['price_kzt'] < row['price_kzt']:
+                        price = f"{fields['price_kzt']:,}".replace(',', ' ')
+                        notify_favorites(conn, listing_id, f"Цена снизилась: «{row['title']}» теперь {price} ₸", skip=user['id'])
                     changed = {k: v for k, v in fields.items() if k not in ('price_kzt', 'city') and row[k] != v}
                     drop_change(conn, listing_id, keep=set(current) | set(paths))
                     if not changed and paths == current:
@@ -839,10 +1102,11 @@ class Handler(BaseHTTPRequestHandler):
                     note = describe_change(row, changed, current, paths)
                     conn.execute('INSERT INTO listing_changes (listing_id, data, photos, note) VALUES (?, ?, ?, ?)',
                                  (listing_id, json.dumps(changed, ensure_ascii=False), json.dumps(paths), '\n'.join(note)))
+                    notify_admins(conn, f"Правка опубликованного объявления на проверке: «{row['title']}»")
                     return self.send_json({'id': listing_id, 'status': 'published', 'change': 'pending'})
                 if row['status'] not in ('draft', 'needs_fix', 'withdrawn'):
                     return self.error('Сейчас это объявление нельзя редактировать', 409)
-                fields, problem = check_listing(data)
+                fields, problem = check_listing(data, conn, keep=dict(row))
                 if problem:
                     return self.error(problem)
                 fields.pop('user_id')
@@ -856,8 +1120,12 @@ class Handler(BaseHTTPRequestHandler):
                 if problem:
                     return self.error(problem)
                 status = 'draft' if draft else 'moderation'
+                if status == 'moderation' and not user['phone_verified']:
+                    return self.error('Подтвердите номер телефона, чтобы разместить объявление', 403)
                 conn.execute(f"UPDATE listings SET {', '.join(k + ' = ?' for k in fields)}, status = ? WHERE id = ?",
                              (*fields.values(), status, listing_id))
+                if status == 'moderation':
+                    notify_admins(conn, f"Объявление снова на проверке: «{fields['title']}»")
                 return self.send_json({'id': listing_id, 'status': status})
 
             # --- покупатель: моё избранное (со статусом доступности) ---
@@ -878,6 +1146,25 @@ class Handler(BaseHTTPRequestHandler):
                                        FROM complaints c JOIN listings l ON l.id = c.listing_id
                                        WHERE c.user_id = ? ORDER BY c.created_at DESC''', (user['id'],)).fetchall()
                 return self.send_json({'items': [dict(r) for r in rows]})
+
+            # --- уведомления: список и отметка «прочитано» ---
+            if (method, path) == ('GET', '/api/notifications'):
+                if not user:
+                    return self.error('Войдите в аккаунт', 401)
+                rows = conn.execute('SELECT id, text, link, is_read, created_at FROM notifications WHERE user_id = ? '
+                                    'ORDER BY id DESC LIMIT 100', (user['id'],)).fetchall()
+                unread = conn.execute('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0',
+                                      (user['id'],)).fetchone()[0]
+                return self.send_json({'items': [dict(r) for r in rows], 'unread': unread})
+
+            if (method, path) == ('POST', '/api/notifications/read'):
+                if not user:
+                    return self.error('Войдите в аккаунт', 401)
+                if data.get('id'):
+                    conn.execute('UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?', (data['id'], user['id']))
+                else:
+                    conn.execute('UPDATE notifications SET is_read = 1 WHERE user_id = ?', (user['id'],))
+                return self.send_json({'ok': True})
 
             # --- избранное: добавить / убрать ---
             if method == 'POST' and path.startswith('/api/favorites/'):
@@ -912,6 +1199,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error('Слишком много жалоб, попробуйте позже', 429)
                 conn.execute('INSERT INTO complaints (listing_id, user_id, reason, comment) VALUES (?, ?, ?, ?)',
                              (listing_id, user['id'], reason[:100], (data.get('comment') or '').strip()[:1000] or None))
+                notify_admins(conn, f"Новая жалоба «{reason[:100]}» на {listing_title(conn, listing_id)[0]}", 'admin.html#complaints')
                 return self.send_json({'ok': True}, 201)
 
             # --- смена роли покупатель ↔ продавец ---
@@ -945,6 +1233,7 @@ class Handler(BaseHTTPRequestHandler):
 
             if (method, path) == ('GET', '/api/admin/stats'):
                 return self.send_json({
+                    'complaints': conn.execute("SELECT COUNT(*) FROM complaints WHERE status = 'open'").fetchone()[0],
                     'queue': conn.execute("SELECT COUNT(*) FROM listings WHERE status = 'moderation'").fetchone()[0]
                              + conn.execute('''SELECT COUNT(*) FROM listing_changes c JOIN listings l ON l.id = c.listing_id
                                                WHERE c.status = 'pending' AND l.status = 'published' ''').fetchone()[0],
@@ -952,12 +1241,244 @@ class Handler(BaseHTTPRequestHandler):
                     'users': conn.execute('SELECT COUNT(*) FROM users').fetchone()[0],
                 })
 
+            # --- справочники: всё, с числом объявлений ---
+            if (method, path) == ('GET', '/api/admin/dictionaries'):
+                items = []
+                for r in conn.execute('SELECT * FROM dict_items ORDER BY kind, name'):
+                    item = dict(r)
+                    col = DICT_KINDS[r['kind']]
+                    if r['kind'] == 'model':
+                        brand = conn.execute('SELECT name FROM dict_items WHERE id = ?', (r['parent_id'],)).fetchone()
+                        item['used'] = conn.execute('SELECT COUNT(*) FROM listings WHERE brand = ? AND model = ?',
+                                                    (brand[0] if brand else '', r['name'])).fetchone()[0]
+                    else:
+                        item['used'] = conn.execute(f'SELECT COUNT(*) FROM listings WHERE {col} = ?', (r['name'],)).fetchone()[0]
+                    items.append(item)
+                return self.send_json({'items': items})
+
+            # --- справочники: добавить значение ---
+            if (method, path) == ('POST', '/api/admin/dictionaries'):
+                kind = data.get('kind')
+                name = ' '.join(str(data.get('name') or '').split())[:40]
+                if kind not in DICT_KINDS:
+                    return self.error('Неизвестный справочник')
+                if not name:
+                    return self.error('Введите название')
+                parent = 0
+                if kind == 'model':
+                    try:
+                        parent = int(data.get('parent_id'))
+                    except (TypeError, ValueError):
+                        return self.error('Выберите марку')
+                    if not conn.execute("SELECT 1 FROM dict_items WHERE id = ? AND kind = 'brand'", (parent,)).fetchone():
+                        return self.error('Марка не найдена', 404)
+                if conn.execute('SELECT 1 FROM dict_items WHERE kind = ? AND parent_id = ? AND py_lower(name) = ?',
+                                (kind, parent, name.lower())).fetchone():
+                    return self.error('Такое значение уже есть', 409)
+                cur = conn.execute('INSERT INTO dict_items (kind, parent_id, name) VALUES (?, ?, ?)', (kind, parent, name))
+                return self.send_json({'id': cur.lastrowid}, 201)
+
+            # --- справочники: переименовать, скрыть/показать, удалить ---
+            if method == 'POST' and path.startswith('/api/admin/dictionaries/'):
+                parts = path.split('/')
+                try:
+                    item_id = int(parts[4])
+                except (IndexError, ValueError):
+                    return self.error('Неверный номер')
+                item = conn.execute('SELECT * FROM dict_items WHERE id = ?', (item_id,)).fetchone()
+                if not item:
+                    return self.error('Значение не найдено', 404)
+                col = DICT_KINDS[item['kind']]
+                brand = None
+                if item['kind'] == 'model':
+                    brand = conn.execute('SELECT name FROM dict_items WHERE id = ?', (item['parent_id'],)).fetchone()[0]
+                where = 'brand = ? AND model = ?' if brand else f'{col} = ?'
+                key = (brand, item['name']) if brand else (item['name'],)
+                if len(parts) == 6 and parts[5] == 'delete':
+                    used = conn.execute(f'SELECT COUNT(*) FROM listings WHERE {where}', key).fetchone()[0]
+                    if item['kind'] == 'brand':
+                        used += conn.execute("SELECT COUNT(*) FROM dict_items WHERE kind = 'model' AND parent_id = ?", (item_id,)).fetchone()[0]
+                    if used:     # связи с объявлениями не рвём — такое значение можно только скрыть
+                        return self.error('Значение используется — его можно только скрыть', 409)
+                    conn.execute('DELETE FROM dict_items WHERE id = ?', (item_id,))
+                    return self.send_json({'ok': True})
+                if 'is_active' in data:
+                    conn.execute('UPDATE dict_items SET is_active = ? WHERE id = ?', (1 if data['is_active'] else 0, item_id))
+                name = ' '.join(str(data.get('name') or '').split())[:40]
+                if name and name != item['name']:
+                    if conn.execute('SELECT 1 FROM dict_items WHERE kind = ? AND parent_id = ? AND py_lower(name) = ? AND id != ?',
+                                    (item['kind'], item['parent_id'], name.lower(), item_id)).fetchone():
+                        return self.error('Такое значение уже есть', 409)
+                    conn.execute('UPDATE dict_items SET name = ? WHERE id = ?', (name, item_id))
+                    # переименование сохраняет связь: объявления получают новое название
+                    conn.execute(f'UPDATE listings SET {col} = ? WHERE {where}', (name, *key))
+                    if item['kind'] in ('brand', 'model'):
+                        conn.execute("UPDATE listings SET title = brand || ' ' || model || ', ' || year WHERE " +
+                                     ('brand = ?' if item['kind'] == 'brand' else 'brand = ? AND model = ?'),
+                                     (name,) if item['kind'] == 'brand' else (brand, name))
+                return self.send_json({'ok': True})
+
+            # --- жалобы: очередь с фильтрами ---
+            if (method, path) == ('GET', '/api/admin/complaints'):
+                q = parse_qs(urlparse(self.path).query)
+                where, args = [], []
+                status = q.get('status', ['open'])[0]
+                if status in ('open', 'closed'):
+                    where.append('c.status = ?')
+                    args.append(status)
+                reason = q.get('reason', [''])[0]
+                if reason:
+                    where.append('c.reason = ?')
+                    args.append(reason)
+                for key, op in (('date_from', '>='), ('date_to', '<=')):
+                    value = q.get(key, [''])[0]
+                    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+                        where.append(f'date(c.created_at) {op} ?')
+                        args.append(value)
+                rows = conn.execute(f'''SELECT c.id, c.reason, c.comment, c.status, c.resolution, c.admin_comment, c.created_at,
+                        l.id AS listing_id, l.title, l.status AS listing_status, l.photo, l.price_kzt,
+                        s.id AS seller_id, s.name AS seller, s.is_blocked AS seller_blocked,
+                        a.name AS author, a.id AS author_id,
+                        (SELECT COUNT(*) FROM complaints x WHERE x.listing_id = l.id) AS listing_complaints
+                    FROM complaints c
+                    JOIN listings l ON l.id = c.listing_id
+                    JOIN users s ON s.id = l.user_id
+                    JOIN users a ON a.id = c.user_id
+                    {'WHERE ' + ' AND '.join(where) if where else ''}
+                    ORDER BY c.created_at DESC, c.id DESC LIMIT 200''', args).fetchall()
+                reasons = [r[0] for r in conn.execute('SELECT DISTINCT reason FROM complaints ORDER BY reason')]
+                return self.send_json({'complaints': [dict(r) for r in rows], 'reasons': reasons})
+
+            # --- жалоба: закрыть или применить меры ---
+            if method == 'POST' and path.startswith('/api/admin/complaints/'):
+                try:
+                    complaint_id = int(path.rsplit('/', 1)[1])
+                except ValueError:
+                    return self.error('Неверный номер жалобы')
+                row = conn.execute('''SELECT c.*, l.user_id AS seller_id, l.status AS listing_status, l.photo, s.role AS seller_role
+                                      FROM complaints c JOIN listings l ON l.id = c.listing_id JOIN users s ON s.id = l.user_id
+                                      WHERE c.id = ?''', (complaint_id,)).fetchone()
+                if not row:
+                    return self.error('Жалоба не найдена', 404)
+                if row['status'] == 'closed':
+                    return self.error('Жалоба уже рассмотрена', 409)
+                action = data.get('action')
+                comment = (data.get('comment') or '').strip()[:500]
+                text = '. '.join(filter(None, [f"Жалоба: {row['reason']}", comment]))
+                if action == 'close':                  # нарушения нет
+                    log = ('close_complaint', row['listing_id'], None)
+                elif action == 'block_listing':        # скрыть объявление
+                    if row['listing_status'] == 'blocked':
+                        return self.error('Объявление уже заблокировано', 409)
+                    drop_change(conn, row['listing_id'], keep=set(gallery(conn, row['listing_id'], row['photo'])))
+                    conn.execute("UPDATE listings SET status = 'blocked', moderator_comment = ? WHERE id = ?",
+                                 (text, row['listing_id']))
+                    log = ('block', row['listing_id'], None)
+                elif action == 'block_user':           # заблокировать продавца
+                    if row['seller_role'] == 'admin':
+                        return self.error('Администратора заблокировать нельзя', 403)
+                    block_account(conn, row['seller_id'], text)
+                    log = ('block_user', None, row['seller_id'])
+                else:
+                    return self.error('Неизвестное действие')
+                # одно решение закрывает все открытые жалобы на это объявление
+                title = listing_title(conn, row['listing_id'])[0]
+                authors = [r[0] for r in conn.execute("SELECT user_id FROM complaints WHERE listing_id = ? AND status = 'open'",
+                                                      (row['listing_id'],))]
+                outcome = {'close': 'нарушений не найдено', 'block_listing': 'объявление заблокировано',
+                           'block_user': 'продавец заблокирован'}[action]
+                notify(conn, authors, f'Ваша жалоба на {title} рассмотрена: {outcome}. Спасибо, что помогаете площадке',
+                       'buyer.html#complaints')
+                if action == 'block_listing':
+                    notify(conn, [row['seller_id']], f'Объявление {title} заблокировано по жалобе. Причина: {text}', 'seller.html')
+                elif action == 'block_user':
+                    notify(conn, [row['seller_id']], f'Аккаунт был заблокирован по жалобе на {title}. Причина: {text}', 'seller.html')
+                conn.execute("UPDATE complaints SET status = 'closed', resolution = ?, admin_comment = ? "
+                             "WHERE listing_id = ? AND status = 'open'", (action, comment or None, row['listing_id']))
+                conn.execute('INSERT INTO admin_log (admin_id, listing_id, target_user_id, action, reason, comment) VALUES (?, ?, ?, ?, ?, ?)',
+                             (user['id'], log[1], log[2], log[0], row['reason'], comment or None))
+                return self.send_json({'ok': True})
+
+            # --- пользователи: список с поиском и фильтрами ---
+            if (method, path) == ('GET', '/api/admin/users'):
+                q = parse_qs(urlparse(self.path).query)
+                text = (q.get('q', [''])[0]).strip().lower()
+                where, args = [], []
+                if text:
+                    digits = ''.join(ch for ch in text if ch.isdigit())
+                    cond = ['py_lower(u.name) LIKE ?', 'py_lower(u.email) LIKE ?']
+                    args += [f'%{text}%', f'%{text}%']
+                    if digits:
+                        cond += ['u.phone LIKE ?', 'u.id = ?']
+                        args += [f'%{digits}%', int(digits)]
+                    where.append('(' + ' OR '.join(cond) + ')')
+                role = q.get('role', [''])[0]
+                if role in ('buyer', 'seller', 'admin'):
+                    where.append('u.role = ?')
+                    args.append(role)
+                state = q.get('state', [''])[0]
+                if state in ('active', 'blocked'):
+                    where.append('u.is_blocked = ?')
+                    args.append(1 if state == 'blocked' else 0)
+                rows = conn.execute(f'''SELECT u.id, u.name, u.phone, u.email, u.role, u.is_blocked, u.block_reason, u.created_at,
+                        (SELECT COUNT(*) FROM listings l WHERE l.user_id = u.id) AS listings,
+                        (SELECT COUNT(*) FROM listings l WHERE l.user_id = u.id AND l.status = 'published') AS published,
+                        (SELECT COUNT(*) FROM complaints c JOIN listings l ON l.id = c.listing_id WHERE l.user_id = u.id) AS complaints
+                    FROM users u {'WHERE ' + ' AND '.join(where) if where else ''}
+                    ORDER BY u.id DESC LIMIT 200''', args).fetchall()
+                return self.send_json({'users': [dict(r) for r in rows]})
+
+            # --- пользователь: карточка с объявлениями ---
+            if method == 'GET' and path.startswith('/api/admin/users/'):
+                try:
+                    target_id = int(path.rsplit('/', 1)[1])
+                except ValueError:
+                    return self.error('Неверный номер пользователя')
+                row = conn.execute('SELECT id, name, phone, email, role, is_blocked, block_reason, created_at FROM users WHERE id = ?',
+                                   (target_id,)).fetchone()
+                if not row:
+                    return self.error('Пользователь не найден', 404)
+                listings = conn.execute('''SELECT id, title, status, price_kzt FROM listings WHERE user_id = ?
+                                           ORDER BY created_at DESC''', (target_id,)).fetchall()
+                return self.send_json({'user': dict(row), 'listings': [dict(r) for r in listings]})
+
+            # --- блокировка и разблокировка аккаунта ---
+            if method == 'POST' and path.startswith('/api/admin/users/') and path.endswith(('/block', '/unblock')):
+                try:
+                    target_id = int(path.split('/')[4])
+                except (IndexError, ValueError):
+                    return self.error('Неверный номер пользователя')
+                target = conn.execute('SELECT * FROM users WHERE id = ?', (target_id,)).fetchone()
+                if not target:
+                    return self.error('Пользователь не найден', 404)
+                if target['role'] == 'admin':
+                    return self.error('Администратора заблокировать нельзя', 403)
+                if path.endswith('/block'):
+                    reason = (data.get('reason') or '').strip()[:200]
+                    comment = (data.get('comment') or '').strip()[:500]
+                    if not reason:
+                        return self.error('Укажите причину блокировки')
+                    text = '. '.join(filter(None, [reason, comment]))
+                    block_account(conn, target_id, text)   # после разблокировки объявления можно снова отправить на проверку
+                    action = 'block_user'
+                else:
+                    reason, comment = None, None
+                    conn.execute('UPDATE users SET is_blocked = 0, block_reason = NULL WHERE id = ?', (target_id,))
+                    notify(conn, [target_id], 'Аккаунт разблокирован. Снятые объявления можно снова отправить на проверку в личном кабинете',
+                           'seller.html' if target['role'] == 'seller' else 'buyer.html')
+                    action = 'unblock_user'
+                conn.execute('INSERT INTO admin_log (admin_id, target_user_id, action, reason, comment) VALUES (?, ?, ?, ?, ?)',
+                             (user['id'], target_id, action, reason or None, comment or None))
+                return self.send_json({'ok': True, 'is_blocked': action == 'block_user'})
+
             if (method, path) == ('GET', '/api/admin/log'):
                 rows = conn.execute('''SELECT g.created_at, a.email AS admin, l.title, l.id AS listing_id,
+                                              t.name AS user_name, t.id AS user_id,
                                               g.action, g.reason, g.comment
                                        FROM admin_log g
                                        JOIN users a ON a.id = g.admin_id
-                                       JOIN listings l ON l.id = g.listing_id
+                                       LEFT JOIN listings l ON l.id = g.listing_id
+                                       LEFT JOIN users t ON t.id = g.target_user_id
                                        ORDER BY g.id DESC LIMIT 100''').fetchall()
                 return self.send_json({'log': [dict(r) for r in rows]})
 
@@ -990,6 +1511,12 @@ class Handler(BaseHTTPRequestHandler):
                         conn.execute("UPDATE listings SET status = 'blocked', moderator_comment = ? WHERE id = ?",
                                      (text, listing_id))
                         new_status = 'blocked'
+                    title, seller_id = listing_title(conn, listing_id)
+                    notify(conn, [seller_id], {
+                        'publish': f'Изменения в объявлении {title} одобрены и уже видны покупателям',
+                        'return': f'Изменения в объявлении {title} отклонены: {text}. В каталоге остаётся прежняя версия',
+                        'block': f'Объявление {title} заблокировано: {text}',
+                    }[action], 'seller.html')
                     conn.execute('INSERT INTO admin_log (admin_id, listing_id, action, reason, comment) VALUES (?, ?, ?, ?, ?)',
                                  (user['id'], listing_id, action, reason or None, ' '.join(filter(None, ['Правка объявления.', comment]))))
                     return self.send_json({'ok': True, 'status': new_status})
@@ -1003,6 +1530,12 @@ class Handler(BaseHTTPRequestHandler):
                                     published_at = CASE WHEN ? = 'published' THEN datetime('now', 'localtime') ELSE published_at END
                                 WHERE id = ?''',
                              (new_status, '. '.join(filter(None, [reason, comment])) or None, new_status, listing_id))
+                why = '. '.join(filter(None, [reason, comment]))
+                notify(conn, [listing['user_id']], {
+                    'publish': f"Объявление «{listing['title']}» опубликовано и уже в каталоге",
+                    'return': f"Объявление «{listing['title']}» вернули на исправление: {why}",
+                    'block': f"Объявление «{listing['title']}» заблокировано: {why}",
+                }[action], f'listing.html?id={listing_id}' if action == 'publish' else 'seller.html')
                 conn.execute('INSERT INTO admin_log (admin_id, listing_id, action, reason, comment) VALUES (?, ?, ?, ?, ?)',
                              (user['id'], listing_id, action, reason or None, comment or None))
                 return self.send_json({'ok': True, 'status': new_status})

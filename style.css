@@ -521,3 +521,74 @@ button, input, select { font: inherit; }
 .car__fav:hover { color: var(--accent); }
 .car__fav.is-on { color: var(--accent); }
 .car__fav:disabled { opacity: .6; cursor: wait; }
+
+/* Админка: раздел «Пользователи» */
+.admin__view { display: flex; flex-direction: column; gap: 22px; }
+.admin__view[hidden] { display: none; }
+.users-filter { padding: 18px; display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; }
+.user-ads { display: flex; flex-direction: column; gap: 6px; }
+.user-ads > strong { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+.user-ad { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--input); color: var(--text); font-size: 14px; }
+.user-ad:hover { color: var(--accent); }
+.user-ad small { color: var(--muted); }
+.user-hint { margin: 0; font-size: 13px; line-height: 1.5; }
+#u-block-form { display: flex; flex-direction: column; gap: 14px; }
+#u-block-form[hidden], #user-card [hidden] { display: none; }
+
+/* Админка: жалобы */
+.complaints-filter { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#c-form, #c-actions { display: flex; flex-direction: column; gap: 14px; }
+#c-actions { flex-direction: row; flex-wrap: wrap; gap: 10px; }
+#complaint-card [hidden] { display: none; }
+#c-open { align-self: flex-start; }
+
+/* Админка: справочники */
+.dict-hint { margin: -8px 0 0; font-size: 13px; line-height: 1.5; max-width: 900px; }
+.dict-box { flex: 1 1 420px; min-width: 0; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+.dict-box[hidden] { display: none; }
+.dict-box h2 { margin: 0; font-size: 18px; }
+.dict-add { display: flex; gap: 10px; }
+.dict-add input { flex: 1; }
+.dict-msg:empty { display: none; }
+.dict-msg { margin: 0; }
+.dict-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 560px; overflow-y: auto; }
+.dict-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--input); }
+.dict-row.is-selected { box-shadow: inset 3px 0 0 var(--accent); }
+.dict-row.is-off .dict-rename input { color: var(--muted); text-decoration: line-through; }
+.dict-rename { flex: 1; min-width: 0; }
+.dict-rename input { width: 100%; min-height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; font-size: 14px; }
+.dict-rename input:focus { border-color: var(--accent); outline: none; background: var(--bg); }
+.dict-used { font-size: 12px; white-space: nowrap; }
+.dict-row .btn-line { min-height: 32px; padding: 0 10px; font-size: 12px; white-space: nowrap; }
+.dict-del:hover { color: #FF9C9C; border-color: #FF9C9C; }
+.dict-add input { flex: 1; min-height: 44px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--input); color: var(--text); font: inherit; font-size: 15px; }
+.dict-add input:focus { border-color: var(--accent); outline: none; }
+
+/* Уведомления */
+.avatar { position: relative; }
+.avatar__dot { position: absolute; top: -1px; right: -1px; width: 11px; height: 11px; border-radius: 50%; background: #FF5C4D; border: 2px solid var(--bg); }
+.avatar__dot[hidden], .counter[hidden] { display: none; }
+.notif { padding-top: 28px; padding-bottom: 64px; display: flex; flex-direction: column; gap: 18px; max-width: 900px; }
+.notif__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.notif__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.notif__item { display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+a.notif__item:hover { border-color: var(--accent); color: var(--text); }
+.notif__item.is-new { border-color: rgba(200, 240, 49, .45); background: rgba(200, 240, 49, .05); }
+.notif__mark { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: transparent; }
+.notif__item.is-new .notif__mark { background: var(--accent); }
+.notif__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; font-size: 15px; }
+.notif__text small { color: var(--muted); font-size: 12px; }
+
+/* Вход по телефону */
+.code-input { letter-spacing: .5em; font-size: 22px !important; font-weight: 700; text-align: center; }
+.test-code { margin: 0; padding: 12px 14px; border-radius: var(--radius-sm); border: 1px dashed rgba(200, 240, 49, .5); background: rgba(200, 240, 49, .06); color: var(--text-2); font-size: 14px; }
+.test-code b { color: var(--accent); font-size: 18px; letter-spacing: .15em; }
+.test-code[hidden], #phone-form [hidden] { display: none; }
+.link-btn { padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
+.link-btn:disabled { color: var(--muted); cursor: default; }
+#phone-form [data-step] { display: flex; flex-direction: column; gap: 14px; }
+.need-phone__form { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+.need-phone__form .code-input { width: 180px; min-height: 52px; border: 1px solid var(--border-2); border-radius: var(--radius-sm); background: var(--input); color: var(--text); }
+.need-phone__form .code-input[hidden] { display: none; }
+.need-phone .test-code { max-width: 420px; }
+#phone-form [data-step][hidden], #phone-form .auth__row[hidden] { display: none; }

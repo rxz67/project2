@@ -6,7 +6,7 @@
   <title>Подать объявление — Форвард Авто</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 
@@ -32,6 +32,17 @@
       <p class="form-msg" id="role-msg"></p>
     </div>
 
+    <div class="card empty need-phone" id="need-phone" hidden>
+      <h2>Подтвердите номер телефона</h2>
+      <p class="muted">По правилам площадки объявления размещают только с подтверждённым номером. Пришлём код на <b id="np-phone"></b>.</p>
+      <form id="np-form" class="need-phone__form" novalidate>
+        <input name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="Код" class="code-input" hidden>
+        <button class="btn" type="submit" id="np-btn">Получить код</button>
+      </form>
+      <p class="test-code" id="np-test" hidden></p>
+      <p class="form-msg" id="np-msg"></p>
+    </div>
+
     <div class="card empty" id="is-admin" hidden>
       <h2>Администратор не подаёт объявления</h2>
       <p class="muted">Войдите под аккаунтом продавца, чтобы разместить автомобиль.</p>
@@ -50,7 +61,7 @@
     </div>
 
     <div class="newad__layout" id="form-box" hidden>
-      <form class="newad__form" id="ad-form" novalidate>
+      <form class="newad__form" id="ad-form" novalidate autocomplete="off">
         <div class="newad__head">
           <h1 id="form-title">Новое объявление</h1>
           <p class="muted">Поля со звёздочкой обязательны. Черновик можно сохранить и дополнить позже.</p>
@@ -60,15 +71,13 @@
         <section class="card newad__step" data-step="car">
           <h2><span class="newad__num">1</span>Автомобиль</h2>
           <div class="newad__grid newad__grid--3">
-            <label class="field">Марка *<input name="brand" list="brands" required maxlength="40" placeholder="Toyota" autocomplete="off"></label>
-            <label class="field">Модель *<input name="model" list="models" required maxlength="40" placeholder="Camry" autocomplete="off"></label>
+            <label class="field">Марка *<select name="brand" required><option value="">Загрузка…</option></select></label>
+            <label class="field">Модель *<select name="model" required disabled><option value="">Сначала выберите марку</option></select></label>
             <label class="field">Год выпуска *<select name="year" required><option value="">Выберите</option></select></label>
             <label class="field">Пробег, км *<input name="mileage_km" inputmode="numeric" required maxlength="9" placeholder="78 000" data-money></label>
             <label class="field">Поколение<input name="generation" maxlength="40" placeholder="XV70 (2017–2021)"></label>
             <label class="field">Комплектация<input name="trim_level" maxlength="40" placeholder="Prestige"></label>
           </div>
-          <datalist id="brands"></datalist>
-          <datalist id="models"></datalist>
         </section>
 
         <section class="card newad__step" data-step="specs">
@@ -157,7 +166,7 @@
 
 </div>
 
-<script src="js/auth.js?v=4"></script>
-<script src="js/new-ad.js?v=4"></script>
+<script src="js/auth.js?v=5"></script>
+<script src="js/new-ad.js?v=5"></script>
 </body>
 </html>

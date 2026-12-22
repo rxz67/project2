@@ -15,11 +15,13 @@ CREATE TABLE IF NOT EXISTS users (
     id             INTEGER PRIMARY KEY AUTOINCREMENT,
     name           TEXT    NOT NULL,
     phone          TEXT    NOT NULL UNIQUE,
-    email          TEXT    NOT NULL UNIQUE,
-    password_hash  TEXT    NOT NULL,
+    email          TEXT    UNIQUE,                        -- необязателен: вход по номеру телефона
+    password_hash  TEXT,                                  -- есть только у тех, кто входит по паролю
     role           TEXT    NOT NULL DEFAULT 'buyer'
                    CHECK (role IN ('buyer', 'seller', 'admin')),
     is_blocked     INTEGER NOT NULL DEFAULT 0 CHECK (is_blocked IN (0, 1)),
+    block_reason   TEXT,                                  -- почему администратор заблокировал аккаунт
+    phone_verified INTEGER NOT NULL DEFAULT 0 CHECK (phone_verified IN (0, 1)),  -- номер подтверждён кодом
     created_at     TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -80,13 +82,15 @@ CREATE INDEX IF NOT EXISTS idx_listings_status ON listings (status, created_at);
 --    По ТЗ: дата, администратор, объект и причина.
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS admin_log (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    admin_id    INTEGER NOT NULL REFERENCES users (id),
-    listing_id  INTEGER NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
-    action      TEXT    NOT NULL CHECK (action IN ('publish', 'return', 'block')),
-    reason      TEXT,
-    comment     TEXT,
-    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    admin_id        INTEGER NOT NULL REFERENCES users (id),
+    listing_id      INTEGER REFERENCES listings (id) ON DELETE CASCADE,     -- над каким объявлением
+    target_user_id  INTEGER REFERENCES users (id) ON DELETE CASCADE,        -- или над каким пользователем
+    action          TEXT    NOT NULL CHECK (action IN ('publish', 'return', 'block',
+                            'block_user', 'unblock_user', 'close_complaint')),
+    reason          TEXT,
+    comment         TEXT,
+    created_at      TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_admin_log_date ON admin_log (created_at);
 
@@ -110,6 +114,8 @@ CREATE TABLE IF NOT EXISTS complaints (
     reason      TEXT    NOT NULL,
     comment     TEXT,
     status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+    resolution     TEXT,              -- close (нарушения нет) / block_listing / block_user
+    admin_comment  TEXT,
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 
@@ -133,3 +139,42 @@ CREATE TABLE IF NOT EXISTS listing_changes (
     moderator_comment  TEXT,                              -- почему правка отклонена
     created_at         TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
+
+-- Справочники: марки, модели, города, кузова, коробки, топливо, привод.
+-- Объявления хранят само название, поэтому переименование обновляет и объявления,
+-- а значение, которое уже используется, не удаляется, а скрывается (ТЗ, п. 5)
+CREATE TABLE IF NOT EXISTS dict_items (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT    NOT NULL CHECK (kind IN ('brand', 'model', 'city', 'body_type', 'gearbox', 'fuel', 'drive')),
+    parent_id   INTEGER NOT NULL DEFAULT 0,               -- для модели — id марки, для остальных 0
+    name        TEXT    NOT NULL,
+    is_active   INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),   -- 0 — скрыто из формы подачи
+    position    INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (kind, parent_id, name)
+);
+
+-- Уведомления в личном кабинете: результат модерации, причины возврата и блокировки,
+-- решения по жалобам, новости по избранному; администраторам — новые объявления и жалобы
+CREATE TABLE IF NOT EXISTS notifications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    text        TEXT    NOT NULL,
+    link        TEXT,                                     -- куда ведёт уведомление
+    is_read     INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications (user_id, is_read);
+
+-- Одноразовые коды входа по телефону. Хранится только хеш кода; код живёт 5 минут,
+-- после 5 неверных попыток сгорает; не больше 5 кодов в час на номер
+CREATE TABLE IF NOT EXISTS auth_codes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    phone       TEXT    NOT NULL,
+    code_hash   TEXT    NOT NULL,                         -- SHA-256 кода
+    ip          TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    used        INTEGER NOT NULL DEFAULT 0 CHECK (used IN (0, 1)),
+    expires_at  TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_auth_codes_phone ON auth_codes (phone, created_at);
