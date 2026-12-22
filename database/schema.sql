@@ -178,3 +178,17 @@ CREATE TABLE IF NOT EXISTS auth_codes (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_auth_codes_phone ON auth_codes (phone, created_at);
+
+-- Второй шаг входа администратора: после пароля нужен одноразовый код
+CREATE TABLE IF NOT EXISTS admin_codes (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    ticket_hash TEXT    NOT NULL UNIQUE,                  -- SHA-256 временного билета между шагами
+    code_hash   TEXT    NOT NULL,                         -- SHA-256 кода
+    ip          TEXT,
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    used        INTEGER NOT NULL DEFAULT 0 CHECK (used IN (0, 1)),
+    expires_at  TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_admin_codes_user ON admin_codes (user_id, created_at);

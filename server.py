@@ -842,6 +842,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif row['is_blocked']:
                     why = f": {row['block_reason']}" if row['block_reason'] else ''
                     return self.error(f'Аккаунт заблокирован{why}. Если это ошибка, напишите в поддержку', 403)
+                elif row['role'] == 'admin':
+                    return self.error('Администратор входит по паролю и коду: вкладка «По паролю»', 403)
                 conn.execute('UPDATE auth_codes SET used = 1 WHERE id = ?', (rec['id'],))
                 conn.execute('UPDATE users SET phone_verified = 1 WHERE id = ?', (row['id'],))
                 row = conn.execute('SELECT * FROM users WHERE id = ?', (row['id'],)).fetchone()
@@ -878,6 +880,43 @@ class Handler(BaseHTTPRequestHandler):
                 if row['is_blocked']:
                     why = f": {row['block_reason']}" if row['block_reason'] else ''
                     return self.error(f'Аккаунт заблокирован{why}. Если это ошибка, напишите в поддержку', 403)
+                if row['role'] == 'admin':      # админу после пароля нужен ещё код
+                    sent = conn.execute("SELECT COUNT(*) FROM admin_codes WHERE user_id = ? AND created_at > datetime('now', 'localtime', '-1 hour')",
+                                        (row['id'],)).fetchone()[0]
+                    if sent >= CODES_PER_HOUR:
+                        return self.error('Слишком много попыток входа. Попробуйте через час', 429)
+                    code = f'{secrets.randbelow(1_000_000):06d}'
+                    ticket = secrets.token_urlsafe(24)
+                    conn.execute('UPDATE admin_codes SET used = 1 WHERE user_id = ? AND used = 0', (row['id'],))
+                    conn.execute(f"INSERT INTO admin_codes (user_id, ticket_hash, code_hash, ip, expires_at) "
+                                 f"VALUES (?, ?, ?, ?, datetime('now', 'localtime', '+{CODE_TTL_MIN} minutes'))",
+                                 (row['id'], token_hash(ticket), hashlib.sha256(code.encode()).hexdigest(), self.client_address[0]))
+                    send_sms(row['phone'], f'Форвард Авто: код входа в админ-панель {code}. Никому его не сообщайте')
+                    answer = {'need_2fa': True, 'ticket': ticket, 'ttl_min': CODE_TTL_MIN,
+                              'phone': row['phone'][:-7] + '***' + row['phone'][-4:]}
+                    if not SMS_API_KEY:
+                        answer['test_code'] = code
+                    return self.send_json(answer)
+                return self.send_json({'user': public_user(row)}, 200, [self.start_session(conn, row['id'])])
+
+            # --- вход администратора: шаг 2, код ---
+            if (method, path) == ('POST', '/api/login/2fa'):
+                ticket = str(data.get('ticket') or '')
+                code = ''.join(ch for ch in str(data.get('code') or '') if ch.isdigit())
+                rec = conn.execute("SELECT * FROM admin_codes WHERE ticket_hash = ? AND used = 0 AND expires_at > datetime('now', 'localtime')",
+                                   (token_hash(ticket),)).fetchone() if ticket else None
+                if not rec:
+                    return self.error('Код устарел. Введите пароль ещё раз', 400)
+                if rec['attempts'] >= CODE_ATTEMPTS:
+                    return self.error('Слишком много неверных попыток. Введите пароль ещё раз', 429)
+                if not hmac.compare_digest(rec['code_hash'], hashlib.sha256(code.encode()).hexdigest()):
+                    conn.execute('UPDATE admin_codes SET attempts = attempts + 1 WHERE id = ?', (rec['id'],))
+                    left = CODE_ATTEMPTS - rec['attempts'] - 1
+                    return self.error(f'Неверный код. Осталось попыток: {left}' if left else 'Неверный код. Введите пароль ещё раз', 400)
+                row = conn.execute("SELECT * FROM users WHERE id = ? AND role = 'admin' AND is_blocked = 0", (rec['user_id'],)).fetchone()
+                if not row:
+                    return self.error('Доступ запрещён', 403)
+                conn.execute('UPDATE admin_codes SET used = 1 WHERE id = ?', (rec['id'],))
                 return self.send_json({'user': public_user(row)}, 200, [self.start_session(conn, row['id'])])
 
             # --- выход ---

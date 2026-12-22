@@ -74,16 +74,26 @@
       <form class="auth__form" id="login-form" hidden>
         <div class="auth__title"><h1>Вход по паролю</h1><p>Для администратора и аккаунтов, у которых задан пароль.</p></div>
         <label class="field">Телефон или email<input name="login" required autocomplete="username"></label>
-        <label class="field">Пароль<input type="password" name="password" required autocomplete="current-password"></label>
-        <div class="auth__row">
-          <span></span>
-          <a href="rules.html#support" class="link-accent">Забыли пароль?</a>
+        <div data-pw="password">
+          <label class="field">Пароль<input type="password" name="password" required autocomplete="current-password"></label>
+          <div class="auth__row">
+            <span></span>
+            <a href="rules.html#support" class="link-accent">Забыли пароль?</a>
+          </div>
         </div>
-        <button class="btn" type="submit">Войти</button>
+        <div data-pw="code" hidden>
+          <label class="field">Код из SMS<input name="code2" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="••••••" class="code-input"></label>
+          <p class="test-code" id="test-code2" hidden></p>
+          <div class="auth__row">
+            <button type="button" class="link-accent link-btn" id="pw-back">Ввести пароль заново</button>
+            <span></span>
+          </div>
+        </div>
+        <button class="btn" type="submit" id="pw-btn">Войти</button>
       </form>
 
       <p class="form-msg" id="msg" role="status"></p>
-      <p class="muted demo-note">Тестовый режим: SMS не отправляются, код показывается на экране и в окне сервера.<br>Администратор: вход по паролю <b>admin@forward.kz</b> / <b>admin12345</b></p>
+      <p class="muted demo-note">Тестовый режим: SMS не отправляются, код показывается на экране и в окне сервера.<br>Администратор: вход по паролю <b>admin@forward.kz</b> / <b>admin12345</b> и коду</p>
     </div>
   </main>
 
@@ -183,14 +193,42 @@
   });
 
   //Вход
-  document.getElementById('login-form').addEventListener('submit', async e => {
+  const lf = document.getElementById('login-form');
+  let ticket = null;
+  function pwStep(code) {
+    lf.querySelector('[data-pw="password"]').hidden = code;
+    lf.querySelector('[data-pw="code"]').hidden = !code;
+    lf.login.readOnly = code;
+    lf.password.required = !code;
+    document.getElementById('pw-btn').textContent = code ? 'Подтвердить' : 'Войти';
+    lf.querySelector('.auth__title h1').textContent = code ? 'Код подтверждения' : 'Вход по паролю';
+    lf.querySelector('.auth__title p').textContent = code ? 'Второй шаг защиты: введите код из SMS.' : 'Для администратора и аккаунтов, у которых задан пароль.';
+    if (!code) { ticket = null; lf.code2.value = ''; document.getElementById('test-code2').hidden = true; }
+  }
+  document.getElementById('pw-back').addEventListener('click', () => { pwStep(false); msg.textContent = ''; lf.password.focus(); });
+
+  lf.addEventListener('submit', async e => {
     e.preventDefault();
-    const f = new FormData(e.target);
     try {
-      const user = await login(f.get('login'), f.get('password'));
-      show('Добро пожаловать, ' + user.name + '!', true);
-      goNext(user);
-    } catch (err) { show(err.message); }
+      const res = ticket
+        ? await api('login/2fa', { ticket, code: lf.code2.value })
+        : await api('login', { login: lf.login.value, password: lf.password.value });
+      if (res.need_2fa) {
+        ticket = res.ticket;
+        pwStep(true);
+        show(`Пароль верный. Код отправлен на ${res.phone}, действует ${res.ttl_min} мин.`, true);
+        const tc = document.getElementById('test-code2');
+        tc.hidden = !res.test_code;
+        if (res.test_code) tc.innerHTML = `Тестовый режим, SMS не отправляется. Ваш код: <b>${res.test_code}</b>`;
+        lf.code2.focus();
+        return;
+      }
+      show('Добро пожаловать, ' + res.user.name + '!', true);
+      goNext(res.user);
+    } catch (err) {
+      if (ticket && /пароль ещё раз/.test(err.message)) pwStep(false);
+      show(err.message);
+    }
   });
 </script>
 </body>
