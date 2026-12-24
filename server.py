@@ -15,6 +15,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import html
 import json
 import mimetypes
 import re
@@ -24,7 +25,7 @@ from datetime import datetime, timedelta
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / 'database' / 'avtomarket.db'
@@ -719,6 +720,31 @@ def public_user(row):
             'phone_verified': bool(row['phone_verified'])}
 
 
+# ---------- для поисковиков: robots.txt и sitemap.xml ----------
+SITE_URL = (os.environ.get('SITE_URL') or '').rstrip('/')       # на хостинге: https://адрес-сайта
+NOINDEX_PAGES = ('login.html', 'new-ad.html', 'seller.html', 'buyer.html', 'admin.html', 'notifications.html')
+
+
+def robots_txt(base):
+    lines = ['User-agent: *', 'Disallow: /api/'] + [f'Disallow: /{p}' for p in NOINDEX_PAGES]
+    return '\n'.join(lines + ['', f'Sitemap: {base}/sitemap.xml', ''])
+
+
+def sitemap_xml(conn, base):
+    """Карта сайта собирается из базы при каждом запросе: новое объявление попадает в неё сразу."""
+    urls = [(f'{base}/', None, 'daily', '1.0'), (f'{base}/catalog.html', None, 'hourly', '0.9'),
+            (f'{base}/rules.html', None, 'monthly', '0.3')]
+    for r in conn.execute("SELECT DISTINCT brand FROM listings WHERE status = 'published' AND brand IS NOT NULL ORDER BY brand"):
+        urls.append((f"{base}/catalog.html?brand={quote(r['brand'])}", None, 'daily', '0.7'))
+    for r in conn.execute("SELECT id, COALESCE(published_at, created_at) AS d FROM listings WHERE status = 'published' ORDER BY id"):
+        urls.append((f"{base}/listing.html?id={r['id']}", (r['d'] or '')[:10], 'weekly', '0.8'))
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+    for loc, lastmod, freq, prio in urls:
+        out.append(f'  <url><loc>{html.escape(loc)}</loc>' + (f'<lastmod>{lastmod}</lastmod>' if lastmod else '')
+                   + f'<changefreq>{freq}</changefreq><priority>{prio}</priority></url>')
+    return '\n'.join(out + ['</urlset>', ''])
+
+
 # ===================== HTTP =====================
 
 class Handler(BaseHTTPRequestHandler):
@@ -769,10 +795,85 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------- маршруты ----------
     def do_GET(self):
-        path = urlparse(self.path).path
+        url = urlparse(self.path)
+        path = url.path
         if path.startswith('/api/'):
             return self.api('GET', path)
+        if path == '/robots.txt':
+            return self.send_text(robots_txt(self.site_url()), 'text/plain')
+        if path == '/sitemap.xml':
+            with db() as conn:
+                return self.send_text(sitemap_xml(conn, self.site_url()), 'application/xml')
+        if path in ('/', '/index.html', '/catalog.html', '/rules.html', '/listing.html'):
+            return self.serve_page(path, parse_qs(url.query))
         self.serve_static(path)
+
+    # ---------- SEO ----------
+    def site_url(self):
+        """Адрес сайта для ссылок в sitemap и метатегах: SITE_URL на хостинге или адрес из запроса."""
+        if SITE_URL:
+            return SITE_URL
+        host = re.sub(r'[^A-Za-z0-9.:\-\[\]]', '', self.headers.get('Host') or 'localhost:8000')
+        return 'http://' + host
+
+    def send_text(self, text, ctype):
+        body = text.encode('utf-8')
+        self.send_response(200)
+        self.send_header('Content-Type', ctype + '; charset=utf-8')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def serve_page(self, path, query):
+        """Публичные страницы: сервер сам дописывает в <head> адрес страницы и превью для соцсетей,
+        а на странице объявления — название, цену, описание и фото, чтобы их видели поисковики."""
+        name = 'index.html' if path == '/' else path.lstrip('/')
+        page = (ROOT / name).read_text(encoding='utf-8')
+        base = self.site_url()
+        title = re.search(r'<title>(.*?)</title>', page, re.S).group(1)
+        desc_m = re.search(r'<meta name="description" content="([^"]*)"', page)
+        desc = html.unescape(desc_m.group(1)) if desc_m else ''
+        image = base + '/img/prado.jpg'
+        url = base + '/' + ('' if name == 'index.html' else name)
+        robots = None
+        if name == 'catalog.html' and query.get('brand') and len(query) == 1:
+            url += '?brand=' + quote(query['brand'][0])
+        if name == 'listing.html':
+            lid = (query.get('id') or [''])[0]
+            with db() as conn:
+                row = conn.execute("SELECT * FROM listings WHERE id = ? AND status IN ('published', 'sold')",
+                                   (lid,)).fetchone() if lid.isdigit() else None
+            if row:
+                price = f"{row['price_kzt']:,}".replace(',', ' ')
+                sold = ' (продано)' if row['status'] == 'sold' else ''
+                title = html.escape(f"{row['title']} — {price} ₸, {row['city']}{sold} — Форвард Авто")
+                facts = [f"пробег {row['mileage_km']:,} км".replace(',', ' '), row['city']]
+                text = ' '.join((row['description'] or '').split())
+                desc = f"Продаётся {row['title']} за {price} ₸: " + ', '.join(f for f in facts if f) + '.' + (' ' + (text if len(text) <= 160 else text[:160].rsplit(' ', 1)[0] + '…') if text else '')
+                if row['photo']:
+                    image = base + '/' + quote(row['photo'].lstrip('/'))
+                url = f'{base}/listing.html?id={row["id"]}'
+                if row['status'] == 'sold':
+                    robots = 'noindex'
+            else:
+                robots = 'noindex'      # нет такого объявления или оно скрыто
+        tags = [f'<link rel="canonical" href="{html.escape(url)}">',
+                '<meta property="og:site_name" content="Форвард Авто">',
+                '<meta property="og:type" content="website">',
+                f'<meta property="og:title" content="{title}">',
+                f'<meta property="og:description" content="{html.escape(desc)}">',
+                f'<meta property="og:image" content="{html.escape(image)}">',
+                f'<meta property="og:url" content="{html.escape(url)}">',
+                '<meta property="og:locale" content="ru_RU">']
+        if robots:
+            tags.append(f'<meta name="robots" content="{robots}">')
+        page = re.sub(r'<title>.*?</title>', lambda m: f'<title>{title}</title>', page, count=1, flags=re.S)
+        if desc_m:
+            page = page.replace(desc_m.group(0), f'<meta name="description" content="{html.escape(desc)}"', 1)
+        else:
+            tags.insert(0, f'<meta name="description" content="{html.escape(desc)}">')
+        page = page.replace('</head>', '  ' + '\n  '.join(tags) + '\n</head>', 1)
+        self.send_text(page, 'text/html')
 
     def do_POST(self):
         path = urlparse(self.path).path
