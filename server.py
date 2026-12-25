@@ -293,10 +293,10 @@ def check_listing(data, conn=None, keep=None):
     city = text('city', 40)
     brands = lists['brands']
     if brands is not None:
-        if not allowed('brand', brand, brands):
-            return None, 'Выберите марку из списка'
-        if not allowed('model', model, brands.get(brand, [])):
-            return None, 'Выберите модель из списка'
+        # марки или модели нет в справочнике — продавец вписал свою; её проверит модератор
+        for value, what in ((brand, 'марки'), (model, 'модели')):
+            if not re.fullmatch(r"[0-9A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі .\-]{1,40}", value):
+                return None, f'В названии {what} можно использовать буквы, цифры, пробел, точку и дефис'
     if not allowed('city', city, lists['city']):
         return None, 'Выберите город из списка'
     fields = {'user_id': None, 'title': f'{brand} {model}, {year}', 'brand': brand, 'model': model, 'year': year,
@@ -341,13 +341,153 @@ def decode_image(item):
         return None
     if len(raw) > 5 * 1024 * 1024:
         return None
-    if raw[:3] == b'\xff\xd8\xff':
-        return 'jpg', raw
-    if raw[:8] == b'\x89PNG\r\n\x1a\n':
-        return 'png', raw
-    if raw[:4] == b'RIFF' and raw[8:12] == b'WEBP':
-        return 'webp', raw
+    try:
+        if raw[:3] == b'\xff\xd8\xff':
+            return 'jpg', clean_jpeg(raw)
+        if raw[:8] == b'\x89PNG\r\n\x1a\n':
+            return 'png', clean_png(raw)
+        if raw[:4] == b'RIFF' and raw[8:12] == b'WEBP':
+            return 'webp', clean_webp(raw)
+    except (IndexError, ValueError):
+        return None         # повреждённый файл
     return None
+
+
+# ---------- фото: удаление метаданных (геолокация, модель телефона, дата) ----------
+def jpeg_orientation(exif):
+    """Достаёт из EXIF только поворот снимка (тег 0x0112), чтобы фото с телефона не легло боком."""
+    tiff = exif[6:]
+    if len(tiff) < 8 or tiff[:2] not in (b'II', b'MM'):
+        return None
+    order = 'little' if tiff[:2] == b'II' else 'big'
+    ifd = int.from_bytes(tiff[4:8], order)
+    count = int.from_bytes(tiff[ifd:ifd + 2], order)
+    for i in range(min(count, 200)):
+        e = ifd + 2 + i * 12
+        if int.from_bytes(tiff[e:e + 2], order) == 0x0112:
+            value = int.from_bytes(tiff[e + 8:e + 10], order)
+            return value if 1 <= value <= 8 else None
+    return None
+
+
+def orientation_exif(value):
+    """Новый EXIF, в котором нет ничего, кроме поворота."""
+    tiff = (b'MM\x00\x2a' + (8).to_bytes(4, 'big') + (1).to_bytes(2, 'big')
+            + (0x0112).to_bytes(2, 'big') + (3).to_bytes(2, 'big') + (1).to_bytes(4, 'big')
+            + value.to_bytes(2, 'big') + b'\x00\x00' + (0).to_bytes(4, 'big'))
+    body = b'Exif\x00\x00' + tiff
+    return b'\xff\xe1' + (len(body) + 2).to_bytes(2, 'big') + body
+
+
+def clean_jpeg(raw):
+    """Убирает из JPEG блоки EXIF (APP1: там GPS-координаты), XMP, IPTC (APP13) и комментарии.
+    Цветовой профиль (APP2) и сами пиксели не трогаем."""
+    out, i, orientation = [raw[:2]], 2, None
+    while i + 4 <= len(raw) and raw[i] == 0xFF:
+        marker = raw[i + 1]
+        if marker == 0xFF:              # байт-заполнитель
+            i += 1
+            continue
+        if marker == 0xDA:              # начались данные изображения
+            break
+        size = int.from_bytes(raw[i + 2:i + 4], 'big')
+        if size < 2 or i + 2 + size > len(raw):
+            raise ValueError('битый JPEG')
+        seg = raw[i:i + 2 + size]
+        if marker == 0xE1:
+            if seg[4:10] == b'Exif\x00\x00':
+                orientation = orientation or jpeg_orientation(seg[4:])
+        elif marker not in (0xED, 0xFE):    # 0xED — IPTC/Photoshop, 0xFE — комментарий
+            out.append(seg)
+        i += 2 + size
+    if orientation and orientation != 1:
+        out.insert(1, orientation_exif(orientation))
+    return b''.join(out) + raw[i:]
+
+
+def clean_png(raw):
+    """Убирает из PNG текстовые блоки и EXIF (eXIf, tEXt, iTXt, zTXt, tIME)."""
+    out, i = [raw[:8]], 8
+    while i + 12 <= len(raw):
+        size = int.from_bytes(raw[i:i + 4], 'big')
+        kind = raw[i + 4:i + 8]
+        chunk = raw[i:i + 12 + size]
+        if len(chunk) < 12 + size:
+            raise ValueError('битый PNG')
+        if kind not in (b'eXIf', b'tEXt', b'iTXt', b'zTXt', b'tIME'):
+            out.append(chunk)
+        i += 12 + size
+        if kind == b'IEND':
+            break
+    return b''.join(out)
+
+
+def clean_webp(raw):
+    """Убирает из WEBP блоки EXIF и XMP и снимает их флажки в заголовке VP8X."""
+    out, i = [], 12
+    while i + 8 <= len(raw):
+        kind = raw[i:i + 4]
+        size = int.from_bytes(raw[i + 4:i + 8], 'little')
+        chunk = bytearray(raw[i:i + 8 + size + (size & 1)])
+        if kind == b'VP8X' and len(chunk) > 8:
+            chunk[8] &= ~(0x08 | 0x04) & 0xFF     # флажки «есть EXIF» и «есть XMP»
+        if kind not in (b'EXIF', b'XMP '):
+            out.append(bytes(chunk))
+        i += 8 + size + (size & 1)
+    body = b'WEBP' + b''.join(out)
+    return b'RIFF' + len(body).to_bytes(4, 'little') + body
+
+
+# ---------- миниатюры для каталога ----------
+# Делаются библиотекой Pillow (py -m pip install pillow). Без неё сайт работает, просто показывает полные фото.
+try:
+    from PIL import Image, ImageOps
+    Image.MAX_IMAGE_PIXELS = 50_000_000       # защита от «бомб» с огромным разрешением
+except ImportError:
+    Image = None
+THUMBS = ROOT / 'uploads' / 'thumbs'
+THUMB_SIZE = (640, 480)
+
+
+def thumb_path(photo):
+    """uploads/listings/5_ab.jpg → uploads/thumbs/uploads_listings_5_ab.jpg"""
+    return 'uploads/thumbs/' + photo.rsplit('.', 1)[0].replace('/', '_') + '.jpg'
+
+
+def make_thumb(photo):
+    """Путь к миниатюре фото (создаёт её при первом обращении). Если сделать нельзя — исходное фото."""
+    if not photo or '..' in photo or not photo.startswith(('uploads/listings/', 'img/')):
+        return photo
+    rel = thumb_path(photo)
+    if (ROOT / rel).is_file():
+        return rel
+    if not Image or not (ROOT / photo).is_file():
+        return photo
+    try:
+        with Image.open(ROOT / photo) as im:
+            im.draft('RGB', (THUMB_SIZE[0] * 2, THUMB_SIZE[1] * 2))    # JPEG читается сразу уменьшенным — быстро
+            im = ImageOps.exif_transpose(im).convert('RGB')
+            im.thumbnail(THUMB_SIZE)
+            THUMBS.mkdir(parents=True, exist_ok=True)
+            im.save(ROOT / rel, 'JPEG', quality=80, progressive=True)    # новый файл — без метаданных
+        return rel
+    except Exception as e:      # битое фото не должно ронять каталог
+        print('Не удалось сделать миниатюру', photo, e)
+        return photo
+
+
+def with_thumbs(items):
+    for item in items:
+        if 'photo' in item:
+            item['thumb'] = make_thumb(item['photo'])
+    return items
+
+
+def delete_photo(path):
+    """Стереть загруженное фото и его миниатюру."""
+    if path and path.startswith('uploads/listings/') and '..' not in path:
+        (ROOT / path).unlink(missing_ok=True)
+        (ROOT / thumb_path(path)).unlink(missing_ok=True)
 
 
 def save_photos(conn, listing_id, photos, allowed_old):
@@ -370,8 +510,7 @@ def save_photos(conn, listing_id, photos, allowed_old):
     kept = {p for p in plan if isinstance(p, str)}
     conn.execute('DELETE FROM listing_photos WHERE listing_id = ?', (listing_id,))
     for old in allowed_old - kept:         # удалённые продавцом загрузки стираем с диска
-        if old.startswith('uploads/listings/'):
-            (ROOT / old).unlink(missing_ok=True)
+        delete_photo(old)
     UPLOADS.mkdir(parents=True, exist_ok=True)
     main = None
     for pos, item in enumerate(plan):
@@ -460,8 +599,8 @@ def drop_change(conn, listing_id, keep):
     if not row:
         return
     for path in json.loads(row['photos']):
-        if path.startswith('uploads/listings/') and path not in keep:
-            (ROOT / path).unlink(missing_ok=True)
+        if path not in keep:
+            delete_photo(path)
     conn.execute('DELETE FROM listing_changes WHERE listing_id = ?', (listing_id,))
 
 
@@ -712,7 +851,7 @@ def search_listings(conn, q):
     order = SORTS.get(one('sort'), SORTS['date'])
     rows = conn.execute(f'SELECT {LIST_FIELDS} FROM listings l WHERE {sql_where} ORDER BY {order} LIMIT ? OFFSET ?',
                         args + [per_page, (page - 1) * per_page]).fetchall()
-    return {'items': [dict(r) for r in rows], 'total': total, 'page': page, 'pages': pages}
+    return {'items': with_thumbs([dict(r) for r in rows]), 'total': total, 'page': page, 'pages': pages}
 
 
 def public_user(row):
@@ -1043,7 +1182,7 @@ class Handler(BaseHTTPRequestHandler):
                               c.status AS change_status, c.moderator_comment AS change_comment
                        FROM listings l LEFT JOIN listing_changes c ON c.listing_id = l.id
                        WHERE l.user_id = ? ORDER BY l.created_at DESC, l.id DESC""", (user['id'],)).fetchall()
-                items = [dict(r) for r in rows]
+                items = with_thumbs([dict(r) for r in rows])
                 counts = {'all': len(items)}
                 for it in items:
                     counts[it['status']] = counts.get(it['status'], 0) + 1
@@ -1112,7 +1251,7 @@ class Handler(BaseHTTPRequestHandler):
                     f"SELECT {LIST_FIELDS} FROM listings l WHERE l.status = 'published' AND l.id != ? "
                     "AND (l.brand = ? OR l.body_type = ?) ORDER BY (l.brand = ?) DESC, l.published_at DESC LIMIT 4",
                     (listing_id, row['brand'], row['body_type'], row['brand'])).fetchall()
-                return self.send_json({'listing': item, 'similar': [dict(r) for r in similar]})
+                return self.send_json({'listing': item, 'similar': with_thumbs([dict(r) for r in similar])})
 
             # дальше — только для вошедших
             if not user:
@@ -1276,7 +1415,7 @@ class Handler(BaseHTTPRequestHandler):
                                               l.photo, l.status
                                        FROM favorites f JOIN listings l ON l.id = f.listing_id
                                        WHERE f.user_id = ? ORDER BY f.added_at DESC''', (user['id'],)).fetchall()
-                return self.send_json({'items': [dict(r) for r in rows]})
+                return self.send_json({'items': with_thumbs([dict(r) for r in rows])})
 
             # --- покупатель: мои жалобы ---
             if (method, path) == ('GET', '/api/my/complaints'):
@@ -1357,7 +1496,7 @@ class Handler(BaseHTTPRequestHandler):
             if (method, path) == ('GET', '/api/admin/queue'):
                 rows = conn.execute('''SELECT l.*, u.name AS seller FROM listings l JOIN users u ON u.id = l.user_id
                                        WHERE l.status = 'moderation' ORDER BY l.created_at, l.id''').fetchall()
-                queue = [dict(r) for r in rows]
+                queue = with_thumbs([dict(r) for r in rows])
                 # правки опубликованных объявлений: модератор видит новую версию и список изменений
                 for r in conn.execute('''SELECT l.*, u.name AS seller, c.data AS c_data, c.photos AS c_photos,
                                                 c.note AS c_note, c.created_at AS c_at
@@ -1487,7 +1626,7 @@ class Handler(BaseHTTPRequestHandler):
                     {'WHERE ' + ' AND '.join(where) if where else ''}
                     ORDER BY c.created_at DESC, c.id DESC LIMIT 200''', args).fetchall()
                 reasons = [r[0] for r in conn.execute('SELECT DISTINCT reason FROM complaints ORDER BY reason')]
-                return self.send_json({'complaints': [dict(r) for r in rows], 'reasons': reasons})
+                return self.send_json({'complaints': with_thumbs([dict(r) for r in rows]), 'reasons': reasons})
 
             # --- жалоба: закрыть или применить меры ---
             if method == 'POST' and path.startswith('/api/admin/complaints/'):
@@ -1711,6 +1850,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     init_db()
+    if not Image:
+        print('Миниатюры фото выключены: установите Pillow командой  py -m pip install pillow')
     # На Windows не даём запустить второй сервер на том же порту: иначе старая копия
     # продолжает отвечать вместо новой. На Linux/хостинге это не нужно (и мешает перезапуску).
     ThreadingHTTPServer.allow_reuse_address = os.name != 'nt'

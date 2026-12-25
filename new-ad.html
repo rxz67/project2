@@ -7,7 +7,7 @@
   <meta name="robots" content="noindex">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Unbounded:wght@500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 
@@ -72,8 +72,8 @@
         <section class="card newad__step" data-step="car">
           <h2><span class="newad__num">1</span>Автомобиль</h2>
           <div class="newad__grid newad__grid--3">
-            <label class="field">Марка *<select name="brand" required><option value="">Загрузка…</option></select></label>
-            <label class="field">Модель *<select name="model" required disabled><option value="">Сначала выберите марку</option></select></label>
+            <label class="field">Марка *<select name="brand" required><option value="">Загрузка…</option></select><input name="brand_other" class="field__other" maxlength="40" placeholder="Впишите марку, например Geely" hidden></label>
+            <label class="field">Модель *<select name="model" required disabled><option value="">Сначала выберите марку</option></select><input name="model_other" class="field__other" maxlength="40" placeholder="Впишите модель" hidden></label>
             <label class="field">Год выпуска *<select name="year" required><option value="">Выберите</option></select></label>
             <label class="field">Пробег, км *<input name="mileage_km" inputmode="numeric" required maxlength="9" placeholder="78 000" data-money></label>
             <label class="field">Поколение<input name="generation" maxlength="40" placeholder="XV70 (2017–2021)"></label>
@@ -168,6 +168,6 @@
 </div>
 
 <script src="js/auth.js?v=5"></script>
-<script src="js/new-ad.js?v=5"></script>
+<script src="js/new-ad.js?v=6"></script>
 </body>
 </html>

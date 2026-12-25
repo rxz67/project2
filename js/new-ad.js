@@ -146,22 +146,46 @@ async function loadDicts() {
   try { d = await api('dictionaries'); } catch (e) { return showMsg('Не удалось загрузить списки: ' + e.message); }
   brands = d.brands;
   const opts = list => list.map(v => `<option>${esc(v)}</option>`).join('');
-  form.brand.innerHTML = '<option value="">Выберите марку</option>' + opts(Object.keys(brands));
+  form.brand.innerHTML = '<option value="">Выберите марку</option>' + opts(Object.keys(brands)) + `<option value="${OTHER}">Другая марка…</option>`;
   form.city.innerHTML = '<option value="">Выберите город</option>' + opts(d.city);
   CHOICES.forEach(n => { form[n].innerHTML = '<option value="">Выберите</option>' + opts(d[n]); });
   fillModels();
 }
+// Марки или модели нет в списке — продавец вписывает её сам (проверит модератор)
+const OTHER = '__other';
 function fillModels() {
   const models = brands[form.brand.value] || [];
   form.model.innerHTML = form.brand.value
-    ? '<option value="">Выберите модель</option>' + models.map(m => `<option>${esc(m)}</option>`).join('')
+    ? '<option value="">Выберите модель</option>' + models.map(m => `<option>${esc(m)}</option>`).join('') + `<option value="${OTHER}">Другая модель…</option>`
     : '<option value="">Сначала выберите марку</option>';
   form.model.disabled = !form.brand.value;
+  toggleOther();
 }
+function toggleOther() {
+  const newBrand = form.brand.value === OTHER;
+  const newModel = newBrand || form.model.value === OTHER;
+  form.brand_other.hidden = !newBrand;
+  form.brand_other.required = newBrand;
+  form.model.hidden = newBrand;
+  form.model.required = !newBrand;
+  form.model_other.hidden = !newModel;
+  form.model_other.required = newModel;
+}
+function carName() {
+  const newBrand = form.brand.value === OTHER;
+  return {
+    brand: (newBrand ? form.brand_other.value : form.brand.value).trim(),
+    model: (newBrand || form.model.value === OTHER ? form.model_other.value : form.model.value).trim(),
+  };
+}
+form.model.addEventListener('change', () => {
+  toggleOther();
+  if (form.model.value === OTHER) form.model_other.focus();
+});
 function keepOption(select, value) {
   if (value && ![...select.options].some(o => o.value === value)) select.insertAdjacentHTML('beforeend', `<option>${esc(value)}</option>`);
 }
-form.brand.addEventListener('change', () => { fillModels(); updateProgress(); });
+form.brand.addEventListener('change', () => { fillModels(); updateProgress(); if (form.brand.value === OTHER) form.brand_other.focus(); });
 form.brand.addEventListener('input', () => { fillModels(); updateProgress(); });
 // браузер мог сам подставить марку (возврат «назад», обновление страницы) — тогда подгружаем модели при нажатии на поле
 ['focus', 'mousedown'].forEach(ev => form.model.addEventListener(ev, () => {
@@ -256,7 +280,7 @@ $('photos').addEventListener('click', e => {
 
 function stepsDone() {
   return {
-    car: !!(form.brand.value.trim() && form.model.value.trim() && form.year.value && form.mileage_km.value),
+    car: !!(carName().brand && carName().model && form.year.value && form.mileage_km.value),
     specs: CHOICES.every(k => form[k].value),
     photos: photos.length > 0,
     price: !!(form.price_kzt.value && form.city.value && form.description.value.trim()),
@@ -283,7 +307,7 @@ function collect() {
   const f = new FormData(form);
   const num = name => (f.get(name) || '').replace(/\D/g, '');
   return {
-    brand: (f.get('brand') || '').trim(), model: (f.get('model') || '').trim(), year: num('year'),
+    ...carName(), year: num('year'),
     mileage_km: num('mileage_km'), price_kzt: num('price_kzt'), city: f.get('city'),
     body_type: f.get('body_type'), gearbox: f.get('gearbox'), fuel: f.get('fuel'), drive: f.get('drive'),
     generation: f.get('generation').trim(), trim_level: f.get('trim_level').trim(),

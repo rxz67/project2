@@ -592,3 +592,5 @@ a.notif__item:hover { border-color: var(--accent); color: var(--text); }
 .need-phone__form .code-input[hidden] { display: none; }
 .need-phone .test-code { max-width: 420px; }
 #phone-form [data-step][hidden], #phone-form .auth__row[hidden] { display: none; }
+
+.field__other{margin-top:8px}
