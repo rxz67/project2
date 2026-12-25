@@ -167,7 +167,7 @@
       ? `<div class="my-ad__note"><strong>${it.status === 'blocked' ? 'Причина блокировки' : 'Что исправить'}:</strong> ${esc(it.moderator_comment)}</div>` : '';
     return `
       <article class="card my-ad" data-status="${esc(it.status)}" data-id="${it.id}">
-        ${it.photo ? `<img class="my-ad__photo" src="${esc(it.photo)}" alt="${esc(it.title)}">` : '<div class="my-ad__photo my-ad__nophoto">Нет фото</div>'}
+        ${it.photo ? `<img class="my-ad__photo" src="${esc(it.thumb || it.photo)}" alt="${esc(it.title)}">` : '<div class="my-ad__photo my-ad__nophoto">Нет фото</div>'}
         <div class="my-ad__info">
           <div class="my-ad__title">${esc(it.title)} <span class="status ${cls}">${label}</span></div>
           <div class="my-ad__price">${money(it.price_kzt)}</div>

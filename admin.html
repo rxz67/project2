@@ -284,7 +284,7 @@
   function renderComplaints() {
     document.getElementById('complaints-rows').innerHTML = complaints.map(c => `
       <tr data-id="${c.id}" class="${c.id === complaintId ? 'is-selected' : ''}">
-        <td><div class="queue-car">${c.photo ? `<img src="${esc(c.photo)}" alt="">` : ''}<div><strong>${esc(c.title)}</strong><small>№ ${c.listing_id}</small></div></div></td>
+        <td><div class="queue-car">${c.photo ? `<img src="${esc(c.thumb || c.photo)}" alt="">` : ''}<div><strong>${esc(c.title)}</strong><small>№ ${c.listing_id}</small></div></div></td>
         <td>${esc(c.reason)}</td>
         <td>${esc(c.author)}<small>${c.created_at.slice(0, 10).split('-').reverse().join('.')}</small></td>
         <td><span class="status ${c.status === 'open' ? 'status--moderation' : 'status--published'}">${c.status === 'open' ? 'Новая' : 'Рассмотрена'}</span></td>
@@ -537,7 +537,7 @@
     const tbody = document.getElementById('queue');
     tbody.innerHTML = queue.map((q, i) => `
       <tr class="${i === selected ? 'is-selected' : ''}" data-i="${i}">
-        <td><div class="queue-car"><img src="${esc(q.photo)}" alt=""><div><strong>${esc(q.title)}</strong><small>№ ${q.id}</small></div></div></td>
+        <td><div class="queue-car"><img src="${esc(q.thumb || q.photo)}" alt=""><div><strong>${esc(q.title)}</strong><small>№ ${q.id}</small></div></div></td>
         <td><span class="status ${q.is_change ? 'status--fix' : 'status--moderation'}">${q.is_change ? 'Изменение' : 'Новое'}</span></td>
         <td>${esc(q.seller)}</td>
         <td class="muted">${esc(q.created_at.slice(11, 16))}</td>

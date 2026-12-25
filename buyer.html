@@ -95,7 +95,7 @@
 
   function favCard(it) {
     const off = it.status !== 'published';
-    const photo = it.photo ? `<img src="${esc(it.photo)}" alt="${esc(it.title)}">` : '<div class="fav__nophoto">Нет фото</div>';
+    const photo = it.photo ? `<img src="${esc(it.thumb || it.photo)}" alt="${esc(it.title)}">` : '<div class="fav__nophoto">Нет фото</div>';
     return `
       <article class="card fav${off ? ' is-off' : ''}" data-id="${it.id}">
         <div class="fav__photo">${photo}${off ? `<span class="fav__badge">${OFF[it.status] || 'Недоступно'}</span>` : ''}
