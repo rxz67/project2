@@ -594,3 +594,20 @@ a.notif__item:hover { border-color: var(--accent); color: var(--text); }
 #phone-form [data-step][hidden], #phone-form .auth__row[hidden] { display: none; }
 
 .field__other{margin-top:8px}
+
+/* Аналитика в админке */
+.an-stats { margin: 16px 0; }
+.an-stats small { font-size: 12px; }
+.an-chart { padding: 20px; margin-bottom: 16px; }
+.an-chart__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.an-chart__head h2 { font-size: 16px; }
+.an-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--accent); margin: 0 4px 0 10px; vertical-align: -1px; }
+.an-dot--contact { background: #5B8CFF; }
+.an-bars { display: flex; align-items: flex-end; gap: 4px; height: 180px; }
+.an-bar { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 6px; }
+.an-bar__col { flex: 1; position: relative; border-radius: 6px; background: var(--input); overflow: hidden; }
+.an-bar__col i { position: absolute; left: 0; right: 0; bottom: 0; background: var(--accent); border-radius: 6px 6px 0 0; }
+.an-bar__col i.an-bar__contact { left: 25%; right: 25%; background: #5B8CFF; }
+.an-bar span { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; height: 14px; }
+.an-top .queue-car div { display: flex; flex-direction: column; gap: 2px; }
+.an-top .queue-car span { font-size: 13px; }

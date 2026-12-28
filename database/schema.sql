@@ -192,3 +192,17 @@ CREATE TABLE IF NOT EXISTS admin_codes (
     created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_admin_codes_user ON admin_codes (user_id, created_at);
+
+-- Аналитика (ТЗ, раздел 6): просмотры, открытия контактов, добавления в избранное и публикации.
+-- Номера телефонов, VIN, тексты жалоб и IP-адреса сюда не записываются.
+CREATE TABLE IF NOT EXISTS events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind        TEXT    NOT NULL CHECK (kind IN ('view', 'contact', 'favorite', 'publish')),
+    listing_id  INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
+    user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,   -- кто сделал (если вошёл)
+    visitor     TEXT,                                               -- обезличенный посетитель: хеш, сменяется каждые сутки
+    created_at  TEXT    NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_events_listing ON events (listing_id, kind);
+CREATE INDEX IF NOT EXISTS idx_events_kind    ON events (kind, created_at);
+CREATE INDEX IF NOT EXISTS idx_events_visitor ON events (visitor, kind, created_at);

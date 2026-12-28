@@ -32,6 +32,8 @@
       <!-- Статистика продавца -->
       <div class="side-stats">
         <div><span>Просмотры</span><b id="stat-views">—</b></div>
+        <div><span>Открыли номер</span><b id="stat-contacts">—</b></div>
+        <div><span>В избранном</span><b id="stat-favorites">—</b></div>
         <div><span>Опубликовано</span><b class="accent" id="stat-published">—</b></div>
       </div>
       <div class="promo-box">
@@ -129,6 +131,8 @@
   function $stats(data) {
     $('stat-views').textContent = data.views.toLocaleString('ru-RU').replace(/\s/g, ' ');
     $('stat-published').textContent = data.counts.published || 0;
+    $('stat-contacts').textContent = data.contacts || 0;
+    $('stat-favorites').textContent = data.favorites || 0;
   }
 
   function renderTabs(counts) {
@@ -171,7 +175,7 @@
         <div class="my-ad__info">
           <div class="my-ad__title">${esc(it.title)} <span class="status ${cls}">${label}</span></div>
           <div class="my-ad__price">${money(it.price_kzt)}</div>
-          <div class="muted">№ ${it.id} · ${esc(it.city)} · ${it.views_count} просмотров · ${when}</div>
+          <div class="muted">№ ${it.id} · ${esc(it.city)} · ${it.views_count} просмотров · номер открыли ${it.contacts_count} · в избранном ${it.favorites_count} · ${when}</div>
           ${note}${change}
           <p class="form-msg is-error my-ad__msg"></p>
         </div>
