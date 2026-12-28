@@ -742,6 +742,18 @@ def notify_admins(conn, text, link='admin.html'):
     notify(conn, [r[0] for r in conn.execute("SELECT id FROM users WHERE role = 'admin'")], text, link)
 
 
+# ---------- аналитика ----------
+VISITOR_SALT = secrets.token_hex(16)     # меняется при каждом запуске сервера
+CONTACTS_PER_HOUR, CONTACTS_PER_DAY = 20, 60     # открытий номеров на одного посетителя
+COMPLAINTS_PER_DAY = 10
+
+
+def track(conn, kind, listing_id, user_id=None, visitor=None):
+    """Записать событие аналитики. Никаких телефонов, VIN и текстов — только что, с каким объявлением и когда."""
+    conn.execute('INSERT INTO events (kind, listing_id, user_id, visitor) VALUES (?, ?, ?, ?)',
+                 (kind, listing_id, user_id, visitor))
+
+
 def notify_favorites(conn, listing_id, text, skip=None):
     """Всем, у кого объявление в избранном."""
     ids = [r[0] for r in conn.execute('SELECT user_id FROM favorites WHERE listing_id = ?', (listing_id,))]
@@ -946,6 +958,12 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/', '/index.html', '/catalog.html', '/rules.html', '/listing.html'):
             return self.serve_page(path, parse_qs(url.query))
         self.serve_static(path)
+
+    def visitor_id(self):
+        """Обезличенный номер посетителя: хеш от IP и браузера на текущие сутки. Сам IP нигде не хранится."""
+        raw = '|'.join([VISITOR_SALT, self.client_address[0], self.headers.get('User-Agent') or '',
+                        datetime.now().strftime('%Y-%m-%d')])
+        return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
     # ---------- SEO ----------
     def site_url(self):
@@ -1179,6 +1197,8 @@ class Handler(BaseHTTPRequestHandler):
                 rows = conn.execute(
                     """SELECT l.id, l.title, l.brand, l.model, l.year, l.price_kzt, l.city, l.status, l.moderator_comment,
                               l.views_count, l.photo, l.created_at, l.published_at,
+                              (SELECT COUNT(*) FROM events e WHERE e.listing_id = l.id AND e.kind = 'contact') AS contacts_count,
+                              (SELECT COUNT(*) FROM favorites f WHERE f.listing_id = l.id) AS favorites_count,
                               c.status AS change_status, c.moderator_comment AS change_comment
                        FROM listings l LEFT JOIN listing_changes c ON c.listing_id = l.id
                        WHERE l.user_id = ? ORDER BY l.created_at DESC, l.id DESC""", (user['id'],)).fetchall()
@@ -1187,7 +1207,9 @@ class Handler(BaseHTTPRequestHandler):
                 for it in items:
                     counts[it['status']] = counts.get(it['status'], 0) + 1
                 return self.send_json({'items': items, 'counts': counts,
-                                       'views': sum(it['views_count'] or 0 for it in items)})
+                                       'views': sum(it['views_count'] or 0 for it in items),
+                                       'contacts': sum(it['contacts_count'] for it in items),
+                                       'favorites': sum(it['favorites_count'] for it in items)})
 
             # --- каталог: фильтры, сортировка, страницы ---
             if (method, path) == ('GET', '/api/listings'):
@@ -1228,9 +1250,30 @@ class Handler(BaseHTTPRequestHandler):
                     # номер — только у активного объявления и если продавец разрешил его показ
                     if row['status'] != 'published' or not row['show_phone']:
                         return self.error('Номер недоступен', 403)
+                    visitor = self.visitor_id()
+                    seen = conn.execute("SELECT 1 FROM events WHERE kind = 'contact' AND listing_id = ? AND visitor = ? "
+                                        "AND created_at > datetime('now', 'localtime', '-1 day')", (listing_id, visitor)).fetchone()
+                    if not seen:            # тот же номер повторно — без счёта и без лимита
+                        who = 'user_id = ?' if user else 'visitor = ?'
+                        key = user['id'] if user else visitor
+                        hour, day = conn.execute(
+                            f"SELECT SUM(created_at > datetime('now', 'localtime', '-1 hour')), COUNT(*) FROM events "
+                            f"WHERE kind = 'contact' AND {who} AND created_at > datetime('now', 'localtime', '-1 day')",
+                            (key,)).fetchone()
+                        if (hour or 0) >= CONTACTS_PER_HOUR or day >= CONTACTS_PER_DAY:
+                            return self.error('Слишком много открытых номеров. Попробуйте позже', 429)
+                        if not (user and user['id'] == row['user_id']):
+                            track(conn, 'contact', listing_id, user['id'] if user else None, visitor)
                     return self.send_json({'phone': row['seller_phone']})
-                if row['status'] == 'published':
-                    conn.execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', (listing_id,))
+                is_staff = user is not None and (user['id'] == row['user_id'] or user['role'] == 'admin')
+                if row['status'] == 'published' and not is_staff:
+                    # просмотр считается один раз за полчаса от одного посетителя; свои и админские не считаем
+                    visitor = self.visitor_id()
+                    if not conn.execute("SELECT 1 FROM events WHERE kind = 'view' AND listing_id = ? AND visitor = ? "
+                                        "AND created_at > datetime('now', 'localtime', '-30 minutes')",
+                                        (listing_id, visitor)).fetchone():
+                        track(conn, 'view', listing_id, user['id'] if user else None, visitor)
+                        conn.execute('UPDATE listings SET views_count = views_count + 1 WHERE id = ?', (listing_id,))
                 item = {k: row[k] for k in row.keys() if k not in ('seller_phone', 'moderator_comment', 'change_note')}
                 if user and (user['id'] == row['user_id'] or user['role'] == 'admin'):
                     item['moderator_comment'] = row['moderator_comment']     # причину возврата видит владелец
@@ -1459,6 +1502,7 @@ class Handler(BaseHTTPRequestHandler):
                                     (listing_id,)).fetchone():
                     return self.error('Объявление не найдено', 404)
                 conn.execute('INSERT INTO favorites (user_id, listing_id) VALUES (?, ?)', (user['id'], listing_id))
+                track(conn, 'favorite', listing_id, user['id'])
                 return self.send_json({'is_favorite': True})
 
             # --- жалоба на объявление (не больше 5 в час) ---
@@ -1474,7 +1518,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error('Объявление не найдено', 404)
                 recent = conn.execute("SELECT COUNT(*) FROM complaints WHERE user_id = ? "
                                       "AND created_at > datetime('now', 'localtime', '-1 hour')", (user['id'],)).fetchone()[0]
-                if recent >= 5:
+                today = conn.execute("SELECT COUNT(*) FROM complaints WHERE user_id = ? "
+                                     "AND created_at > datetime('now', 'localtime', '-1 day')", (user['id'],)).fetchone()[0]
+                if recent >= 5 or today >= COMPLAINTS_PER_DAY:
                     return self.error('Слишком много жалоб, попробуйте позже', 429)
                 conn.execute('INSERT INTO complaints (listing_id, user_id, reason, comment) VALUES (?, ?, ?, ?)',
                              (listing_id, user['id'], reason[:100], (data.get('comment') or '').strip()[:1000] or None))
@@ -1519,6 +1565,34 @@ class Handler(BaseHTTPRequestHandler):
                     'today': conn.execute("SELECT COUNT(*) FROM admin_log WHERE date(created_at) = date('now', 'localtime')").fetchone()[0],
                     'users': conn.execute('SELECT COUNT(*) FROM users').fetchone()[0],
                 })
+
+            # --- аналитика за 7 / 30 / 90 дней ---
+            if (method, path) == ('GET', '/api/admin/analytics'):
+                query = parse_qs(urlparse(self.path).query)
+                days = int(query['days'][0]) if query.get('days', [''])[0] in ('7', '30', '90') else 7
+                since = f"datetime('now', 'localtime', '-{days} days')"
+                totals = {k: 0 for k in ('view', 'contact', 'favorite', 'publish')}
+                for r in conn.execute(f'SELECT kind, COUNT(*) FROM events WHERE created_at > {since} GROUP BY kind'):
+                    totals[r[0]] = r[1]
+                by_day = {}
+                for r in conn.execute(f'SELECT date(created_at) AS d, kind, COUNT(*) AS n FROM events '
+                                      f'WHERE created_at > {since} GROUP BY d, kind'):
+                    by_day.setdefault(r['d'], {k: 0 for k in totals})[r['kind']] = r['n']
+                start = datetime.now().date()
+                series = []
+                for i in range(days - 1, -1, -1):
+                    d = (start - timedelta(days=i)).isoformat()
+                    series.append({'date': d, **by_day.get(d, {k: 0 for k in totals})})
+                top = conn.execute(f'''SELECT l.id, l.title, l.price_kzt, l.city, l.status, l.photo,
+                                         SUM(e.kind = 'view') AS views, SUM(e.kind = 'contact') AS contacts,
+                                         SUM(e.kind = 'favorite') AS favorites
+                                       FROM events e JOIN listings l ON l.id = e.listing_id
+                                       WHERE e.created_at > {since} AND e.kind != 'publish'
+                                       GROUP BY l.id ORDER BY views DESC, contacts DESC LIMIT 10''').fetchall()
+                return self.send_json({'days': days, 'totals': totals, 'series': series,
+                                       'top': with_thumbs([dict(r) for r in top]),
+                                       'visitors': conn.execute(f"SELECT COUNT(DISTINCT visitor) FROM events "
+                                                                f"WHERE kind = 'view' AND created_at > {since}").fetchone()[0]})
 
             # --- справочники: всё, с числом объявлений ---
             if (method, path) == ('GET', '/api/admin/dictionaries'):
@@ -1810,6 +1884,8 @@ class Handler(BaseHTTPRequestHandler):
                                 WHERE id = ?''',
                              (new_status, '. '.join(filter(None, [reason, comment])) or None, new_status, listing_id))
                 why = '. '.join(filter(None, [reason, comment]))
+                if new_status == 'published':
+                    track(conn, 'publish', listing_id, listing['user_id'])
                 notify(conn, [listing['user_id']], {
                     'publish': f"Объявление «{listing['title']}» опубликовано и уже в каталоге",
                     'return': f"Объявление «{listing['title']}» вернули на исправление: {why}",

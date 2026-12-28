@@ -23,6 +23,7 @@
     <a href="#complaints" data-view="complaints">Жалобы <span class="counter counter--dark" id="complaints-count-side">0</span></a>
     <a href="#users" data-view="users">Пользователи</a>
     <a href="#dictionaries" data-view="dictionaries">Справочники</a>
+    <a href="#analytics" data-view="analytics">Аналитика</a>
     <a href="notifications.html">Уведомления <span class="counter counter--dark" data-notif-count hidden></span></a>
     <a href="index.html">На сайт</a>
     <a href="login.html" data-logout>Выйти</a>
@@ -141,6 +142,35 @@
     </div>
    </div>
 
+   <div class="admin__view" id="view-analytics" hidden>
+    <div class="admin__head">
+      <h1 id="analytics">Аналитика</h1>
+    </div>
+    <div class="tabs" id="an-tabs">
+      <button class="tab is-active" type="button" data-days="7">7 дней</button>
+      <button class="tab" type="button" data-days="30">30 дней</button>
+      <button class="tab" type="button" data-days="90">90 дней</button>
+    </div>
+    <div class="stats an-stats">
+      <div class="stat"><span>Просмотры</span><b class="accent" id="an-view">—</b><small class="muted" id="an-visitors"></small></div>
+      <div class="stat"><span>Открытия номера</span><b id="an-contact">—</b><small class="muted" id="an-conv"></small></div>
+      <div class="stat"><span>Добавили в избранное</span><b id="an-favorite">—</b></div>
+      <div class="stat"><span>Публикации</span><b id="an-publish">—</b></div>
+    </div>
+    <section class="card an-chart">
+      <div class="an-chart__head"><h2>Просмотры по дням</h2><span class="muted"><i class="an-dot"></i> просмотры <i class="an-dot an-dot--contact"></i> открытия номера</span></div>
+      <div class="an-bars" id="an-bars"></div>
+    </section>
+    <div class="card table-box">
+      <table class="table">
+        <thead><tr><th>Объявление</th><th>Просмотры</th><th>Открыли номер</th><th>В избранное</th></tr></thead>
+        <tbody id="an-top" class="an-top"></tbody>
+      </table>
+      <p class="queue-empty" id="an-empty" hidden>За этот период событий пока нет</p>
+    </div>
+    <p class="muted dict-hint">Просмотр одного посетителя считается раз в полчаса, свои просмотры продавца и администратора не считаются. Номера телефонов, VIN, тексты жалоб и IP-адреса в аналитику не попадают.</p>
+   </div>
+
    <div class="admin__view" id="view-dictionaries" hidden>
     <div class="admin__head">
       <h1 id="dictionaries">Справочники</h1>
@@ -242,12 +272,13 @@
 
 //Разделы админки: #moderation, #log, #users
   function showView() {
-    const view = { '#users': 'users', '#complaints': 'complaints', '#dictionaries': 'dictionaries' }[location.hash] || 'moderation';
+    const view = { '#users': 'users', '#complaints': 'complaints', '#dictionaries': 'dictionaries', '#analytics': 'analytics' }[location.hash] || 'moderation';
     document.querySelectorAll('.admin__view').forEach(v => { v.hidden = v.id !== 'view-' + view; });
     document.querySelectorAll('.admin__side a[href^="#"]').forEach(a => a.classList.toggle('is-active', a.getAttribute('href') === (location.hash || '#moderation')));
     if (view === 'users') loadUsers();
     if (view === 'complaints') loadComplaints();
     if (view === 'dictionaries') loadDicts();
+    if (view === 'analytics') loadAnalytics();
   }
   window.addEventListener('hashchange', showView);
 
@@ -329,6 +360,38 @@
       $('c-msg').textContent = e.message;
       $('c-msg').className = 'form-msg is-error';
     }
+  }
+
+//Аналитика
+  let anDays = 7;
+  document.getElementById('an-tabs').addEventListener('click', e => {
+    const b = e.target.closest('[data-days]');
+    if (!b) return;
+    anDays = +b.dataset.days;
+    document.querySelectorAll('#an-tabs .tab').forEach(t => t.classList.toggle('is-active', t === b));
+    loadAnalytics();
+  });
+  async function loadAnalytics() {
+    let d;
+    try { d = await api('admin/analytics?days=' + anDays); } catch (e) { return; }
+    const n = v => (v || 0).toLocaleString('ru-RU').replace(/\s/g, ' ');
+    ['view', 'contact', 'favorite', 'publish'].forEach(k => { document.getElementById('an-' + k).textContent = n(d.totals[k]); });
+    document.getElementById('an-visitors').textContent = `уникальных посетителей: ${n(d.visitors)}`;
+    document.getElementById('an-conv').textContent = d.totals.view
+      ? `${(d.totals.contact / d.totals.view * 100).toFixed(1).replace('.', ',')}% от просмотров` : '';
+    const max = Math.max(1, ...d.series.map(s => s.view));
+    const short = d.days > 30;
+    document.getElementById('an-bars').innerHTML = d.series.map(s => {
+      const [y, m, day] = s.date.split('-');
+      return `<div class="an-bar" title="${day}.${m}: просмотров ${s.view}, открытий номера ${s.contact}, в избранное ${s.favorite}, публикаций ${s.publish}">
+        <div class="an-bar__col"><i style="height:${s.view / max * 100}%"></i><i class="an-bar__contact" style="height:${s.contact / max * 100}%"></i></div>
+        <span>${short && +day % 7 !== 1 ? '' : day + '.' + m}</span></div>`;
+    }).join('');
+    document.getElementById('an-top').innerHTML = d.top.map(t => `<tr>
+        <td><a class="queue-car" href="listing.html?id=${t.id}" target="_blank">${t.photo ? `<img src="${esc(t.thumb || t.photo)}" alt="">` : ''}
+          <div><b>${esc(t.title)}</b><span class="muted">${money(t.price_kzt)} ₸ · ${esc(t.city)}</span></div></a></td>
+        <td>${n(t.views)}</td><td>${n(t.contacts)}</td><td>${n(t.favorites)}</td></tr>`).join('');
+    document.getElementById('an-empty').hidden = d.top.length > 0;
   }
 
 //Справочники
