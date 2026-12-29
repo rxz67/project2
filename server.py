@@ -21,11 +21,15 @@ import mimetypes
 import re
 import secrets
 import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta
 from http import cookies
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlparse
+
+import backup
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = ROOT / 'database' / 'avtomarket.db'
@@ -33,12 +37,12 @@ SCHEMA_PATH = ROOT / 'database' / 'schema.sql'
 # На своём компьютере: http://localhost:8000.
 # На хостинге (Render и т.п.) порт приходит в переменной PORT — тогда сервер слушает все адреса.
 PORT = int(os.environ.get('PORT', 8000))
-HOST = '0.0.0.0' if 'PORT' in os.environ else '127.0.0.1'
+HOST = os.environ.get('HOST') or ('0.0.0.0' if 'PORT' in os.environ else '127.0.0.1')
 SESSION_DAYS = 7
 PBKDF2_ITERATIONS = 600_000
 
 # Эти файлы и папки сервер никому не отдаёт (база, код сервера, git)
-PRIVATE = ('database', '.git', 'server.py')
+PRIVATE = ('database', '.git', '.gitignore', 'server.py', 'backup.py', 'backups', '__pycache__', 'requirements.txt')
 
 
 # ===================== Пароли =====================
@@ -1901,7 +1905,9 @@ class Handler(BaseHTTPRequestHandler):
     def serve_static(self, path):
         rel = unquote(path).lstrip('/') or 'index.html'
         file = (ROOT / rel).resolve()
-        if (ROOT not in file.parents and file != ROOT) or rel.split('/')[0] in PRIVATE or not file.is_file():
+        # сравниваем настоящий путь без учёта регистра: Windows откроет и DATABASE, и database\\...
+        inside = ROOT in file.parents
+        if not inside or file.relative_to(ROOT).parts[0].lower() in PRIVATE or not file.is_file():
             self.send_response(404)
             self.send_header('Content-Type', 'text/plain; charset=utf-8')
             self.end_headers()
@@ -1923,6 +1929,18 @@ class Handler(BaseHTTPRequestHandler):
             print(self.address_string(), '-', fmt % args)
 
 
+def backup_loop():
+    """Раз в час проверяет, есть ли сегодняшняя резервная копия, и если нет — делает её."""
+    while True:
+        try:
+            made = backup.daily()
+            if made:
+                print('Резервная копия:', made.name)
+        except Exception as e:      # сбой копирования не должен останавливать сайт
+            print('Не удалось сделать резервную копию:', e)
+        time.sleep(3600)
+
+
 if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     init_db()
@@ -1938,6 +1956,8 @@ if __name__ == '__main__':
         print('Закройте его командой:  taskkill /F /IM python.exe   и запустите снова:  py server.py')
         raise SystemExit(1)
     print(f'Сайт запущен: http://localhost:{PORT}   (остановить: Ctrl + C)')
+    if not os.environ.get('NO_BACKUP'):
+        threading.Thread(target=backup_loop, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

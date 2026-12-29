@@ -67,7 +67,7 @@ function go(page = 1) {
 // ---------- выдача ----------
 function card(l, favs) {
   const photo = l.photo
-    ? `<img src="${esc(l.photo)}" alt="${esc(l.title)}" class="car__img" loading="lazy" width="900" height="600">`
+    ? `<img src="${esc(l.thumb || l.photo)}" alt="${esc(l.title)}" class="car__img" loading="lazy" width="900" height="600">`
     : `<svg viewBox="0 0 200 80" stroke-width="2.5" aria-hidden="true"><use href="#i-car"/></svg>`;
   return `
     <div class="car-wrap"><a href="listing.html?id=${l.id}" class="card car">
