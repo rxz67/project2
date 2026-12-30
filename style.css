@@ -611,3 +611,135 @@ a.notif__item:hover { border-color: var(--accent); color: var(--text); }
 .an-bar span { font-size: 11px; color: var(--muted); text-align: center; white-space: nowrap; height: 14px; }
 .an-top .queue-car div { display: flex; flex-direction: column; gap: 2px; }
 .an-top .queue-car span { font-size: 13px; }
+
+/* =====================================================================
+   Телефоны и планшеты (ТЗ, раздел 6 «Адаптивность»)
+   ===================================================================== */
+.filters__toggle { display: none; }
+
+@media (max-width: 1000px) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+  .hero h1 { font-size: 44px; }
+  .newad__aside { flex: 1 1 100%; position: static; }
+
+  /* фильтры открываются кнопкой */
+  .catalog__side, .catalog__main { flex: 1 1 100%; }
+  .filters { padding: 16px; }
+  .filters h2 { display: none; }
+  .filters__toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+  .filters__toggle::after { content: '▾'; color: var(--accent); }
+  .filters.is-open .filters__toggle::after { content: '▴'; }
+  .filters:not(.is-open) > :not(.filters__toggle) { display: none; }
+  .chip { min-height: 44px; }
+
+  /* объявление: сразу под фото цена и звонок */
+  .ad__layout { gap: 16px; }
+  .ad__main, .ad__aside { display: contents; }
+  .ad__layout .card, .ad__safe { flex: 1 1 100%; min-width: 0; order: 2; }
+  .ad__layout .ad__gallery { order: 0; padding: 10px; }
+  .ad__layout .ad__offer { order: 1; padding: 18px; }
+  .ad__spec { overflow-wrap: anywhere; }
+
+  /* меню кабинета строкой */
+  .side-menu { flex-basis: 100%; flex-direction: row; flex-wrap: wrap; }
+  .side-menu__user, .side-menu .side-stats, .side-menu .promo-box { flex: 1 1 100%; }
+  .side-menu__user { margin-bottom: 4px; padding: 8px 8px 12px; }
+  .side-menu a { min-height: 44px; }
+  .side-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  /* админка: разделы прокручиваются строкой сверху */
+  .admin { display: block; }
+  .admin__side { flex-direction: row; align-items: center; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid #1E232C; }
+  .admin__side > a { flex: 0 0 auto; }
+  .admin__brand { flex: 0 0 auto; padding: 0 10px 0 0; }
+  .admin__brand .role-badge, .admin__me { display: none; }
+}
+
+@media (max-width: 700px) {
+  .wrap { padding-left: 16px; padding-right: 16px; }
+
+  /* 16px в полях: иначе iPhone приближает страницу при вводе */
+  .field input, .field select, .field textarea, .sort select, .dict-add input, .dict-rename input { font-size: 16px; }
+
+  /* шапка: логотип и профиль в первой строке, меню во второй */
+  .header { position: static; }
+  .header .wrap { gap: 10px 16px; padding-top: 12px; padding-bottom: 12px; }
+  .header .nav { order: 3; flex-basis: 100%; gap: 4px 20px; }
+  .header .nav a { min-height: 40px; display: inline-flex; align-items: center; }
+  .header__actions .btn, .header__actions .role-badge { display: none; }
+
+  /* главная */
+  .hero { padding-top: 24px; }
+  .hero h1 { font-size: clamp(30px, 10.5vw, 44px); }
+  .hero p { font-size: 16px; }
+  .hero__visual { min-height: 260px; border-radius: 20px; }
+  .hero__buttons, .hero__buttons > * { width: 100%; }
+  .search .btn { width: 100%; }
+  .section { padding-bottom: 44px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile { min-height: 120px; padding: 16px; gap: 16px; }
+  .tile svg { width: 100%; }
+  .sell { padding: 28px 20px; border-radius: 20px; }
+  .sell h2 { font-size: 28px; }
+  .sell__text, .steps { flex: 1 1 100%; }
+
+  /* каталог */
+  .catalog { padding-top: 20px; gap: 16px; }
+  .catalog__title h1, .cab__title, .newad__head h1, .admin__head h1 { font-size: 26px; }
+  .sort { width: 100%; margin-left: 0; }
+  .sort select { flex: 1; min-width: 0; }
+
+  /* объявление */
+  .ad { padding-top: 16px; }
+  .ad__block { padding: 18px; }
+  .ad__price { font-size: 28px; }
+  .ad__specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ad__spec { padding: 12px; }
+  .ad__thumbs { flex-wrap: nowrap; overflow-x: auto; }
+  .ad__thumb { flex: 0 0 96px; }
+
+  /* вход: сразу форма */
+  .auth { align-content: flex-start; }
+  .auth__promo { flex: 1 1 100%; padding: 16px; }
+  .auth__headline, .auth__roles { display: none; }
+  .auth__main { flex: 1 1 100%; align-items: flex-start; padding: 24px 16px; }
+
+  /* подача объявления и фото */
+  .newad { padding-top: 16px; }
+  .newad__form { flex-basis: 100%; }
+  .newad__step { padding: 16px; }
+  .newad__grid, .newad__grid--3 { grid-template-columns: minmax(0, 1fr); }
+  .newad__photos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .newad__move button, .newad__remove { width: 40px; height: 40px; }
+  .newad__photo-btn { min-height: 36px; padding: 0 12px; font-size: 12px; }
+  .newad__submit > * { flex: 1 1 100%; }
+  .newad__step .check { flex-wrap: wrap; }
+
+  /* кабинеты */
+  .cab { padding-top: 16px; gap: 16px; }
+  .cab__main { flex-basis: 100%; }
+  .side-stats div { padding: 10px 12px; }
+  .side-stats span { font-size: 11px; letter-spacing: 0; }
+  .my-ad__photo { width: 100%; }
+  .my-ad__info { flex-basis: 100%; }
+  .my-ad__actions { width: 100%; }
+  .my-ad__actions > * { flex: 1 1 40%; }
+
+  /* админка */
+  .admin__main { padding: 16px; }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat { padding: 14px; overflow-wrap: anywhere; }
+  .stat span { font-size: 11px; letter-spacing: 0; }
+  .admin__grid > * { flex-basis: 100%; }
+  .review { padding: 16px; }
+  .review__info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review__actions > * { flex: 1 1 100%; }
+  .users-filter, .complaints-filter { grid-template-columns: minmax(0, 1fr); }
+  .dict-box { padding: 16px; }
+  .dict-add input { min-width: 0; }
+  .dict-row { flex-wrap: wrap; }
+  .dict-rename { flex: 1 1 100%; }
+  .dict-used { margin-right: auto; }
+  .dict-row .btn-line { min-height: 40px; }
+  .rules__block { padding: 18px; }
+}

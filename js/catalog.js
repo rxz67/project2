@@ -168,3 +168,12 @@ window.addEventListener('popstate', load);   // кнопка «Назад» в �
   } catch (e) { /* сообщение об ошибке покажет load() */ }
   load();
 })();
+
+// На телефоне фильтры свёрнуты в кнопку, после «Показать» сворачиваются снова
+const filtersToggle = document.querySelector('.filters__toggle');
+function openFilters(open) {
+  form.classList.toggle('is-open', open);
+  filtersToggle.setAttribute('aria-expanded', open);
+}
+filtersToggle.addEventListener('click', () => openFilters(!form.classList.contains('is-open')));
+form.addEventListener('submit', () => openFilters(false));
