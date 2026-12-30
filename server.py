@@ -42,7 +42,7 @@ SESSION_DAYS = 7
 PBKDF2_ITERATIONS = 600_000
 
 # Эти файлы и папки сервер никому не отдаёт (база, код сервера, git)
-PRIVATE = ('database', '.git', '.gitignore', 'server.py', 'backup.py', 'backups', '__pycache__', 'requirements.txt')
+PRIVATE = ('database', '.git', '.gitignore', 'server.py', 'backup.py', 'backups', '__pycache__', 'requirements.txt', 'docs', 'readme.md')
 
 
 # ===================== Пароли =====================
@@ -794,7 +794,7 @@ def normalize_phone(raw):
 def send_sms(phone, text):
     """Отправка SMS. В тестовом режиме только печатает код в терминал сервера."""
     if not SMS_API_KEY:
-        print(f'[ТЕСТОВЫЙ РЕЖИМ] SMS на {phone}: {text}')
+        print(f'[ТЕСТОВЫЙ РЕЖИМ] SMS на {phone}: {text}', flush=True)
         return
     raise NotImplementedError('Подключите SMS-сервис: отправьте text на phone через его API')
 
@@ -946,7 +946,8 @@ class Handler(BaseHTTPRequestHandler):
         expires = (datetime.now() + timedelta(days=SESSION_DAYS)).strftime('%Y-%m-%d %H:%M:%S')
         conn.execute('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)',
                      (token_hash(token), user_id, expires))
-        return ('Set-Cookie', f'session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS * 86400}')
+        return ('Set-Cookie', f'session={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={SESSION_DAYS * 86400}'
+                + ('; Secure' if SITE_URL.startswith('https://') else ''))
 
     # ---------- маршруты ----------
     def do_GET(self):
@@ -963,9 +964,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.serve_page(path, parse_qs(url.query))
         self.serve_static(path)
 
+    def client_ip(self):
+        """Адрес посетителя. За прокси хостинга (TRUST_PROXY=1) его сообщает сам прокси последним в X-Forwarded-For."""
+        if os.environ.get('TRUST_PROXY') == '1':
+            forwarded = (self.headers.get('X-Forwarded-For') or '').split(',')[-1].strip()
+            if forwarded:
+                return forwarded[:64]
+        return self.client_address[0]
+
     def visitor_id(self):
         """Обезличенный номер посетителя: хеш от IP и браузера на текущие сутки. Сам IP нигде не хранится."""
-        raw = '|'.join([VISITOR_SALT, self.client_address[0], self.headers.get('User-Agent') or '',
+        raw = '|'.join([VISITOR_SALT, self.client_ip(), self.headers.get('User-Agent') or '',
                         datetime.now().strftime('%Y-%m-%d')])
         return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
@@ -1062,7 +1071,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error('Код уже отправлен. Новый можно запросить через минуту', 429)
                 per_hour = conn.execute("SELECT COUNT(*) FROM auth_codes WHERE phone = ? AND created_at > datetime('now', 'localtime', '-1 hour')",
                                         (phone,)).fetchone()[0]
-                ip = self.client_address[0]
+                ip = self.client_ip()
                 per_ip = conn.execute("SELECT COUNT(*) FROM auth_codes WHERE ip = ? AND created_at > datetime('now', 'localtime', '-1 hour')",
                                       (ip,)).fetchone()[0]
                 if per_hour >= CODES_PER_HOUR or per_ip >= 20:
@@ -1152,12 +1161,15 @@ class Handler(BaseHTTPRequestHandler):
                     conn.execute('UPDATE admin_codes SET used = 1 WHERE user_id = ? AND used = 0', (row['id'],))
                     conn.execute(f"INSERT INTO admin_codes (user_id, ticket_hash, code_hash, ip, expires_at) "
                                  f"VALUES (?, ?, ?, ?, datetime('now', 'localtime', '+{CODE_TTL_MIN} minutes'))",
-                                 (row['id'], token_hash(ticket), hashlib.sha256(code.encode()).hexdigest(), self.client_address[0]))
+                                 (row['id'], token_hash(ticket), hashlib.sha256(code.encode()).hexdigest(), self.client_ip()))
                     send_sms(row['phone'], f'Форвард Авто: код входа в админ-панель {code}. Никому его не сообщайте')
                     answer = {'need_2fa': True, 'ticket': ticket, 'ttl_min': CODE_TTL_MIN,
                               'phone': row['phone'][:-7] + '***' + row['phone'][-4:]}
                     if not SMS_API_KEY:
-                        answer['test_code'] = code
+                        if SITE_URL:            # сайт в интернете: код админа виден только в журнале сервера
+                            answer['code_in_log'] = True
+                        else:
+                            answer['test_code'] = code
                     return self.send_json(answer)
                 return self.send_json({'user': public_user(row)}, 200, [self.start_session(conn, row['id'])])
 
@@ -1929,6 +1941,24 @@ class Handler(BaseHTTPRequestHandler):
             print(self.address_string(), '-', fmt % args)
 
 
+def secure_accounts():
+    """Пароль администратора из ADMIN_PASSWORD. Сайт с адресом SITE_URL не запустится с демонстрационным паролем."""
+    password = os.environ.get('ADMIN_PASSWORD')
+    if password and len(password) < 10:
+        raise SystemExit('ADMIN_PASSWORD слишком короткий: нужно не меньше 10 символов')
+    with db() as conn:
+        for row in conn.execute("SELECT id, role, password_hash FROM users WHERE COALESCE(password_hash, '') != ''").fetchall():
+            if row['role'] == 'admin':
+                if password and not check_password(password, row['password_hash']):
+                    conn.execute('UPDATE users SET password_hash = ? WHERE id = ?', (hash_password(password), row['id']))
+                    conn.execute('DELETE FROM sessions WHERE user_id = ?', (row['id'],))
+                    print('Пароль администратора обновлён')
+                elif SITE_URL and not password and check_password('admin12345', row['password_hash']):
+                    raise SystemExit('Задайте переменную ADMIN_PASSWORD: демонстрационный пароль знают все')
+            elif SITE_URL and check_password('demo12345', row['password_hash']):
+                conn.execute("UPDATE users SET password_hash = '' WHERE id = ?", (row['id'],))   # вход только по коду
+
+
 def backup_loop():
     """Раз в час проверяет, есть ли сегодняшняя резервная копия, и если нет — делает её."""
     while True:
@@ -1944,6 +1974,7 @@ def backup_loop():
 if __name__ == '__main__':
     mimetypes.add_type('application/javascript', '.js')
     init_db()
+    secure_accounts()
     if not Image:
         print('Миниатюры фото выключены: установите Pillow командой  py -m pip install pillow')
     # На Windows не даём запустить второй сервер на том же порту: иначе старая копия

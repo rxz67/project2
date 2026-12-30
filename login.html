@@ -94,7 +94,7 @@
       </form>
 
       <p class="form-msg" id="msg" role="status"></p>
-      <p class="muted demo-note">Тестовый режим: SMS не отправляются, код показывается на экране и в окне сервера.<br>Администратор: вход по паролю <b>admin@forward.kz</b> / <b>admin12345</b> и коду</p>
+      <p class="muted demo-note">Тестовый режим: SMS не отправляются, код показывается на экране.</p>
     </div>
   </main>
 
@@ -217,7 +217,8 @@
       if (res.need_2fa) {
         ticket = res.ticket;
         pwStep(true);
-        show(`Пароль верный. Код отправлен на ${res.phone}, действует ${res.ttl_min} мин.`, true);
+        show(res.code_in_log ? `Пароль верный. Код записан в журнал сервера, действует ${res.ttl_min} мин.`
+          : `Пароль верный. Код отправлен на ${res.phone}, действует ${res.ttl_min} мин.`, true);
         const tc = document.getElementById('test-code2');
         tc.hidden = !res.test_code;
         if (res.test_code) tc.innerHTML = `Тестовый режим, SMS не отправляется. Ваш код: <b>${res.test_code}</b>`;
